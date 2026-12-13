@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1484" height="900" viewBox="0 0 1484 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Aurora band mid" opacity="0.85" filter="url(#filter0_f_0_41)">
+<g clip-path="url(#clip0_0_41)">
+<path id="Vector" d="M-58 800C342 610 882 650 1542 360" stroke-width="46" stroke-linecap="round" stroke="url(#paint0_linear_0_41)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_41" x="0" y="-22" width="1484" height="944" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="11" result="effect1_foregroundBlur_0_41"/>
+</filter>
+<linearGradient id="paint0_linear_0_41" x1="22" y1="-3.90139e-06" x2="1462" y2="-3.90139e-06" gradientUnits="userSpaceOnUse">
+<stop stop-color="#22D3EE"/>
+<stop offset="0.3" stop-color="#4338CA"/>
+<stop offset="0.55" stop-color="#8B5CF6"/>
+<stop offset="0.78" stop-color="#EC4899"/>
+<stop offset="1" stop-color="#F59E0B"/>
+</linearGradient>
+<clipPath id="clip0_0_41">
+<rect width="1440" height="900" fill="white" transform="translate(22)"/>
+</clipPath>
+</defs>
+</svg>

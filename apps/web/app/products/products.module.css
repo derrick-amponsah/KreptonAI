@@ -1,0 +1,35 @@
+/* Figma screen 7 "Products (empty state)" specifics. Shared pieces live in app/_commerce/ui.module.css. */
+
+/* Checkout setup card (Figma 6:860). */
+.setupHead { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; }
+.setupTitle { font: 600 15px/22px Inter, sans-serif; margin: 0; }
+.setupRow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.setupRow:last-child { padding-bottom: 0; }
+.setupText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.setupLabel { font-weight: 500; }
+.setupSub { font: 500 12px/16px Inter, sans-serif; color: var(--text-secondary); }
+.setupActions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+/* Product list. */
+.name { display: grid; gap: 2px; white-space: normal; max-width: 360px; }
+.desc { font-size: 12px; line-height: 16px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.actions { display: flex; gap: 4px; justify-content: flex-end; }
+.actionsCell { text-align: right; }
+
+/* Forms. */
+.formGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.full { grid-column: 1 / -1; }
+
+/* Import preview. */
+.drop { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); padding: 20px; display: grid; gap: 10px; justify-items: start; background: var(--bg-canvas); }
+.previewWrap { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; max-height: 280px; }
+.preview { min-width: 480px; }
+.preview th { padding: 8px 12px; position: sticky; top: 0; }
+.preview td { padding: 8px 12px; font-size: 13px; }
+.rowError td { background: var(--critical-bg); }
+.errText { color: var(--critical-text); font-size: 12px; }
+
+@media (max-width: 600px) {
+  .formGrid { grid-template-columns: 1fr; }
+  .setupActions { margin-left: 0; }
+}

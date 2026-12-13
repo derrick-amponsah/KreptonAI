@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "node16",
+    "moduleResolution": "node16",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@krepton/db": ["./packages/db/src"],
+      "@krepton/shared": ["./packages/shared/src"],
+      "@krepton/domain": ["./packages/domain/src"]
+    }
+  }
+}

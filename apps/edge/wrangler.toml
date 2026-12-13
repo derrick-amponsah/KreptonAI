@@ -1,0 +1,21 @@
+name = "krepton-edge"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+# host -> { projectId, releaseId, snapshotKey } written by the outbox relay
+[[kv_namespaces]]
+binding = "HOSTS"
+id = "REPLACE_WITH_KV_ID"
+
+# durable buffer for enquiries when the primary region is down
+[[kv_namespaces]]
+binding = "ENQUIRY_BUFFER"
+id = "REPLACE_WITH_KV_ID"
+
+[vars]
+PRIMARY_ORIGIN = "https://releases.primary.example"
+REPLICA_ORIGIN = "https://releases.replica.example"
+API_ORIGIN = "https://api.krepton.example"
+
+[triggers]
+crons = ["* * * * *"]

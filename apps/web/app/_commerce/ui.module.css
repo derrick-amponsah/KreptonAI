@@ -1,0 +1,74 @@
+/* Shared pieces for Products, Orders, Inbox and Team (Figma screens 7 and 8 design language). */
+
+/* Page header: title, optional subtitle, actions on the right. */
+.header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.headerActions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Empty state card (Figma 6:848). */
+.empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 20px; text-align: center; }
+.illustration { width: 96px; height: 96px; border-radius: 48px; background: var(--brand-subtle); display: grid; place-items: center; flex: none; }
+.emptyText { max-width: 440px; }
+.emptyActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* Table card (Figma 6:1044). */
+.tableCard { padding: 0; overflow: hidden; }
+.toolbar { display: flex; align-items: center; gap: 4px; padding: 10px 12px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tab { border: 0; background: transparent; border-radius: var(--radius-md); padding: 6px 12px; font: 500 14px/20px Inter, sans-serif; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tab:hover { color: var(--text); background: var(--bg-canvas); }
+.tab[aria-selected="true"] { background: var(--bg-nav-active); color: var(--text); }
+.tab:focus-visible, .iconBtn:focus-visible, .linkBtn:focus-visible, .rowBtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.count { font: 500 12px/16px Inter, sans-serif; color: var(--text-secondary); background: var(--bg-subtle); border-radius: 999px; padding: 0 7px; }
+.toolbarEnd { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.iconBtn { width: 32px; height: 32px; border-radius: var(--radius-md); border: 0; background: transparent; display: inline-grid; place-items: center; cursor: pointer; color: var(--text-secondary); font-size: 20px; line-height: 1; flex: none; }
+.iconBtn:hover { background: var(--bg-canvas); }
+.iconBtn[aria-pressed="true"], .iconBtn[aria-expanded="true"] { background: var(--bg-nav-active); }
+.searchInput { height: 32px; width: 220px; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0 10px; font: 400 14px/20px Inter, sans-serif; background: var(--bg-surface); color: var(--text); }
+.searchInput:focus { outline: 2px solid var(--brand); outline-offset: -1px; border-color: transparent; }
+.scroll { overflow-x: auto; border-top: 1px solid var(--border); }
+.dataTable { min-width: 760px; }
+.dataTable th { padding: 10px 20px; white-space: nowrap; }
+.dataTable td { padding: 14px 20px; white-space: nowrap; }
+.dataTable tbody tr { cursor: pointer; }
+.dataTable tbody tr:hover td { background: var(--bg-canvas); }
+.strong { font-weight: 500; }
+.rowBtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--text); cursor: pointer; text-align: left; }
+.tableEmpty { padding: 40px 20px; text-align: center; border-top: 1px solid var(--border); display: grid; gap: 6px; justify-items: center; }
+
+/* Filter popover. */
+.popWrap { position: relative; }
+.popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 260px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); padding: 14px; display: grid; gap: 12px; }
+.select { height: 36px; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0 10px; font: 400 14px/20px Inter, sans-serif; background: var(--bg-surface); color: var(--text); }
+.select:focus, .textarea:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+.label { display: grid; gap: 6px; font-weight: 500; }
+.textarea { min-height: 88px; resize: vertical; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font: 400 14px/20px Inter, sans-serif; color: var(--text); }
+
+/* Notes. */
+.infoNote { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-md); background: var(--info-bg); color: var(--info-text); }
+.infoNote img { flex: none; margin-top: 1px; }
+.errorNote { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--radius-md); background: var(--critical-bg); color: var(--critical-text); }
+.successNote { padding: 12px 14px; border-radius: var(--radius-md); background: var(--success-bg); color: var(--success-text); }
+.linkBtn { border: 0; background: none; padding: 0; font: 500 14px/20px Inter, sans-serif; color: var(--text-link); cursor: pointer; text-decoration: underline; }
+.dangerBtn { color: var(--critical-text); }
+.skeletonRows { display: grid; gap: 14px; padding: 20px; border-top: 1px solid var(--border); }
+
+/* Dialog. */
+.dialogHead { display: flex; align-items: flex-start; gap: 12px; }
+.dialogTitles { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.dialogBody { display: grid; gap: 16px; max-height: min(62vh, 640px); overflow-y: auto; padding: 2px; }
+.dialogFoot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Detail list inside dialogs. */
+.dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
+.dl dt { color: var(--text-secondary); }
+.dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .headerActions { margin-left: 0; width: 100%; }
+  .toolbarEnd { margin-left: 0; width: 100%; }
+  .searchInput { flex: 1; width: auto; }
+  .popover { right: auto; left: 0; }
+}
+
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

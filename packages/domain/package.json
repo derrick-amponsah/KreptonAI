@@ -1,0 +1,8 @@
+{
+  "name": "@krepton/domain",
+  "version": "0.1.0",
+  "main": "src/index.ts",
+  "scripts": { "lint": "tsc --noEmit -p .", "test": "vitest run" },
+  "dependencies": { "@krepton/db": "workspace:*", "@krepton/shared": "workspace:*" },
+  "devDependencies": { "typescript": "^5.6.0", "vitest": "^2.1.0" }
+}

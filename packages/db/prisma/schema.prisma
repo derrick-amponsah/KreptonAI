@@ -1,0 +1,856 @@
+// Krepton AI database schema (Release 1, 29 tables). Mirrors "Krepton AI database schema.drawio".
+// Every table except users carries workspace_id; row-level security (prisma/rls.sql) filters by it.
+// Money: *_minor BigInt plus currency CHAR(3). One currency per order.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext]
+}
+
+enum WorkspaceKind {
+  business
+  agency
+}
+
+enum MemberRole {
+  owner
+  member
+}
+
+enum ProjectType {
+  landing
+  website
+  store
+}
+
+enum ProjectStatus {
+  draft
+  live
+  offline
+}
+
+enum ProjectRole {
+  owner
+  editor
+  publisher
+  reviewer
+  merchant_operator
+}
+
+enum MainAction {
+  enquiry
+  call
+  whatsapp
+  buy
+}
+
+enum SuggestionState {
+  pending
+  applied
+  dismissed
+}
+
+enum ClaimType {
+  price
+  hours
+  testimonial
+  contact
+  statistic
+  credential
+}
+
+enum ClaimSource {
+  ai
+  brief
+}
+
+enum ClaimStatus {
+  unverified
+  confirmed
+  replaced
+}
+
+enum ReleaseState {
+  building
+  live
+  failed
+  superseded
+}
+
+enum PublishState {
+  live
+  propagating
+  failed
+}
+
+enum Visibility {
+  public
+  offline
+}
+
+enum DomainState {
+  pending
+  verified
+  active
+  failed
+}
+
+enum EnquiryStatus {
+  new
+  read
+  replied
+}
+
+enum ContactKind {
+  whatsapp
+  phone
+  email
+}
+
+enum Availability {
+  available
+  unavailable
+}
+
+enum ProductState {
+  draft
+  published
+  removed
+}
+
+enum PaymentState {
+  pending
+  paid
+  failed
+}
+
+enum FulfilmentState {
+  new
+  in_progress
+  fulfilled
+  cancelled
+}
+
+enum AttemptState {
+  initiated
+  pending
+  succeeded
+  failed
+  expired
+  duplicate
+}
+
+enum RefundState {
+  none
+  requested
+  refunded
+}
+
+enum UserStatus {
+  active
+  suspended
+}
+
+enum IdentityProvider {
+  password
+  google
+  apple
+}
+
+enum VerificationPurpose {
+  email_verify
+  password_reset
+  phone_otp
+}
+
+enum LegalDocument {
+  terms
+  privacy
+}
+
+model User {
+  id                 String              @id @default(uuid()) @db.Uuid
+  email              String              @unique @db.Citext
+  firstName          String              @map("first_name")
+  lastName           String              @map("last_name")
+  phoneCountryCode   String?             @map("phone_country_code") @db.VarChar(5)
+  phoneNumber        String?             @map("phone_number")
+  phoneVerifiedAt    DateTime?           @map("phone_verified_at")
+  // Null for accounts that only sign in with Google or Apple.
+  passwordHash       String?             @map("password_hash")
+  emailVerifiedAt    DateTime?           @map("email_verified_at")
+  status             UserStatus          @default(active)
+  lastSignInAt       DateTime?           @map("last_sign_in_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  memberships        WorkspaceMember[]
+  projectRoles       ProjectRoleGrant[]  @relation("grantee")
+  identities         UserIdentity[]
+  sessions           Session[]
+  verificationTokens VerificationToken[]
+  termsAcceptances   TermsAcceptance[]
+
+  @@map("users")
+}
+
+// How a user signs in: their password, or a Google / Apple account.
+model UserIdentity {
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  provider        IdentityProvider
+  providerUserId  String           @map("provider_user_id")
+  emailAtProvider String?          @map("email_at_provider")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  lastUsedAt      DateTime?        @map("last_used_at")
+  user            User             @relation(fields: [userId], references: [id])
+
+  @@unique([provider, providerUserId])
+  @@map("user_identities")
+}
+
+// One row per signed-in browser. The cookie holds a random token; only its hash is stored.
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  rememberMe Boolean   @default(false) @map("remember_me")
+  userAgent  String?   @map("user_agent")
+  ipHash     String?   @map("ip_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// Single-use codes for email verification, password reset and phone OTP. Only the hash is stored.
+model VerificationToken {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  purpose   VerificationPurpose
+  tokenHash String              @unique @map("token_hash")
+  sentTo    String              @map("sent_to")
+  attempts  Int                 @default(0)
+  expiresAt DateTime            @map("expires_at")
+  usedAt    DateTime?           @map("used_at")
+  createdAt DateTime            @default(now()) @map("created_at")
+  user      User                @relation(fields: [userId], references: [id])
+
+  @@index([userId, purpose])
+  @@map("verification_tokens")
+}
+
+// Which version of the Terms of Service and Privacy Policy a user accepted, and when.
+model TermsAcceptance {
+  id         String        @id @default(uuid()) @db.Uuid
+  userId     String        @map("user_id") @db.Uuid
+  document   LegalDocument
+  version    String
+  acceptedAt DateTime      @default(now()) @map("accepted_at")
+  ipHash     String?       @map("ip_hash")
+  user       User          @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("terms_acceptances")
+}
+
+model Workspace {
+  id          String            @id @default(uuid()) @db.Uuid
+  name        String
+  kind        WorkspaceKind     @default(business)
+  ownerUserId String            @map("owner_user_id") @db.Uuid
+  dataRegion  String            @default("to-confirm") @map("data_region")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  members     WorkspaceMember[]
+  projects    Project[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  role        MemberRole @default(member)
+  invitedBy   String?    @map("invited_by") @db.Uuid
+  joinedAt    DateTime   @default(now()) @map("joined_at")
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id])
+  user        User       @relation(fields: [userId], references: [id])
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model Project {
+  id             String             @id @default(uuid()) @db.Uuid
+  workspaceId    String             @map("workspace_id") @db.Uuid
+  ownerUserId    String             @map("owner_user_id") @db.Uuid
+  type           ProjectType
+  name           String
+  status         ProjectStatus      @default(draft)
+  hasUnpublished Boolean            @default(true) @map("has_unpublished")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  workspace      Workspace          @relation(fields: [workspaceId], references: [id])
+  roles          ProjectRoleGrant[]
+  brief          Brief?
+  pages          Page[]
+  assets         Asset[]
+  releases       Release[]
+  address        SiteAddress?
+  domains        Domain[]
+  enquiryForms   EnquiryForm[]
+  enquiries      Enquiry[]
+  contactLinks   ContactLink[]
+  storeSettings  StoreSettings?
+  products       Product[]
+  orders         Order[]
+  customers      Customer[]
+  collections    Collection[]
+  discounts      Discount[]
+  siteEvents     SiteEvent[]
+  draftChanges   DraftChange[]
+
+  @@index([workspaceId, id])
+  @@map("projects")
+}
+
+model ProjectRoleGrant {
+  id            String      @id @default(uuid()) @db.Uuid
+  workspaceId   String      @map("workspace_id") @db.Uuid
+  projectId     String      @map("project_id") @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  role          ProjectRole
+  financeAccess Boolean     @default(false) @map("finance_access")
+  grantedBy     String      @map("granted_by") @db.Uuid
+  revokedAt     DateTime?   @map("revoked_at")
+  project       Project     @relation(fields: [projectId], references: [id])
+  user          User        @relation("grantee", fields: [userId], references: [id])
+
+  @@index([userId, projectId])
+  @@map("project_roles")
+}
+
+model Brief {
+  id           String     @id @default(uuid()) @db.Uuid
+  workspaceId  String     @map("workspace_id") @db.Uuid
+  projectId    String     @unique @map("project_id") @db.Uuid
+  businessName String     @map("business_name")
+  audience     String?
+  purpose      String?
+  mainAction   MainAction @default(enquiry) @map("main_action")
+  contactJson  Json       @default("{}") @map("contact_json")
+  factsJson    Json       @default("{}") @map("facts_json")
+  tone         String?
+  logoAssetId  String?    @map("logo_asset_id") @db.Uuid
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  project      Project    @relation(fields: [projectId], references: [id])
+
+  @@map("briefs")
+}
+
+model Page {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  projectId   String        @map("project_id") @db.Uuid
+  slug        String
+  title       String
+  navLabel    String?       @map("nav_label")
+  navOrder    Int           @default(0) @map("nav_order")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  project     Project       @relation(fields: [projectId], references: [id])
+  sections    PageSection[]
+
+  @@unique([projectId, slug])
+  @@map("pages")
+}
+
+model PageSection {
+  id               String         @id @default(uuid()) @db.Uuid
+  workspaceId      String         @map("workspace_id") @db.Uuid
+  pageId           String         @map("page_id") @db.Uuid
+  kind             String
+  position         Int
+  contentJson      Json           @map("content_json")
+  missingFactsJson Json           @default("[]") @map("missing_facts_json")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  page             Page           @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  suggestions      AiSuggestion[]
+  claims           ContentClaim[]
+
+  @@map("page_sections")
+}
+
+model AiSuggestion {
+  id           String          @id @default(uuid()) @db.Uuid
+  workspaceId  String          @map("workspace_id") @db.Uuid
+  sectionId    String          @map("section_id") @db.Uuid
+  requestedBy  String          @map("requested_by") @db.Uuid
+  instruction  String
+  proposedJson Json?           @map("proposed_json")
+  state        SuggestionState @default(pending)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  section      PageSection     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@map("ai_suggestions")
+}
+
+model ContentClaim {
+  id           String      @id @default(uuid()) @db.Uuid
+  workspaceId  String      @map("workspace_id") @db.Uuid
+  sectionId    String      @map("section_id") @db.Uuid
+  claimType    ClaimType   @map("claim_type")
+  detectedText String      @map("detected_text")
+  path         String
+  source       ClaimSource @default(ai)
+  status       ClaimStatus @default(unverified)
+  confirmedBy  String?     @map("confirmed_by") @db.Uuid
+  confirmedAt  DateTime?   @map("confirmed_at")
+  section      PageSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([sectionId, status])
+  @@map("content_claims")
+}
+
+model Asset {
+  id           String  @id @default(uuid()) @db.Uuid
+  workspaceId  String  @map("workspace_id") @db.Uuid
+  projectId    String  @map("project_id") @db.Uuid
+  storageKey   String  @map("storage_key")
+  mimeType     String  @map("mime_type")
+  bytes        Int
+  altText      String? @map("alt_text")
+  isDecorative Boolean @default(false) @map("is_decorative")
+  project      Project @relation(fields: [projectId], references: [id])
+
+  @@map("assets")
+}
+
+model Release {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  projectId   String       @map("project_id") @db.Uuid
+  version     Int
+  snapshotKey String       @map("snapshot_key")
+  state       ReleaseState @default(building)
+  releasedBy  String       @map("released_by") @db.Uuid
+  releasedAt  DateTime     @default(now()) @map("released_at")
+  summary     String?
+  project     Project      @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, version])
+  @@map("releases")
+}
+
+model SiteAddress {
+  id                String       @id @default(uuid()) @db.Uuid
+  workspaceId       String       @map("workspace_id") @db.Uuid
+  projectId         String       @unique @map("project_id") @db.Uuid
+  subdomain         String       @unique
+  targetReleaseId   String?      @map("target_release_id") @db.Uuid
+  servedReleaseId   String?      @map("served_release_id") @db.Uuid
+  publishState      PublishState @default(live) @map("publish_state")
+  servedConfirmedAt DateTime?    @map("served_confirmed_at")
+  visibility        Visibility   @default(offline)
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  project           Project      @relation(fields: [projectId], references: [id])
+
+  @@map("site_addresses")
+}
+
+model Domain {
+  id                String      @id @default(uuid()) @db.Uuid
+  workspaceId       String      @map("workspace_id") @db.Uuid
+  projectId         String      @map("project_id") @db.Uuid
+  hostname          String      @unique
+  verificationToken String      @map("verification_token")
+  state             DomainState @default(pending)
+  certStatus        String?     @map("cert_status")
+  verifiedAt        DateTime?   @map("verified_at")
+  project           Project     @relation(fields: [projectId], references: [id])
+
+  @@map("domains")
+}
+
+model OutboxEvent {
+  id            BigInt    @id @default(autoincrement())
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  eventType     String    @map("event_type")
+  payloadJson   Json      @map("payload_json")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  deliveredAt   DateTime? @map("delivered_at")
+
+  @@index([deliveredAt, nextAttemptAt])
+  @@map("outbox_events")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  workspaceId String   @map("workspace_id") @db.Uuid
+  projectId   String?  @map("project_id") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String?  @map("target_id")
+  detailJson  Json     @default("{}") @map("detail_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, createdAt])
+  @@map("audit_log")
+}
+
+model EnquiryForm {
+  id             String    @id @default(uuid()) @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  recipientEmail String    @map("recipient_email")
+  fieldsJson     Json      @map("fields_json")
+  noticeText     String    @map("notice_text")
+  enabled        Boolean   @default(true)
+  project        Project   @relation(fields: [projectId], references: [id])
+  enquiries      Enquiry[]
+
+  @@map("enquiry_forms")
+}
+
+model Enquiry {
+  id             String           @id @default(uuid()) @db.Uuid
+  workspaceId    String           @map("workspace_id") @db.Uuid
+  projectId      String           @map("project_id") @db.Uuid
+  formId         String           @map("form_id") @db.Uuid
+  payloadJson    Json             @map("payload_json")
+  status         EnquiryStatus    @default(new)
+  dedupeKey      String?          @unique @map("dedupe_key")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  subject        String?
+  customerId     String?          @map("customer_id") @db.Uuid
+  lastActivityAt DateTime         @default(now()) @map("last_activity_at")
+  customer       Customer?        @relation(fields: [customerId], references: [id])
+  messages       EnquiryMessage[]
+  project        Project          @relation(fields: [projectId], references: [id])
+  form           EnquiryForm      @relation(fields: [formId], references: [id])
+
+  @@index([projectId, status])
+  @@map("enquiries")
+}
+
+model ContactLink {
+  id             String      @id @default(uuid()) @db.Uuid
+  workspaceId    String      @map("workspace_id") @db.Uuid
+  projectId      String      @map("project_id") @db.Uuid
+  kind           ContactKind
+  value          String
+  verifiedAt     DateTime?   @map("verified_at")
+  openingMessage String?     @map("opening_message")
+  project        Project     @relation(fields: [projectId], references: [id])
+
+  @@map("contact_links")
+}
+
+model StoreSettings {
+  id                  String  @id @default(uuid()) @db.Uuid
+  workspaceId         String  @map("workspace_id") @db.Uuid
+  projectId           String  @unique @map("project_id") @db.Uuid
+  currency            String  @db.Char(3)
+  deliveryChargeMinor BigInt  @default(0) @map("delivery_charge_minor")
+  taxRulesJson        Json    @default("[]") @map("tax_rules_json")
+  provider            String?
+  providerAccountRef  String? @map("provider_account_ref")
+  checkoutEnabled     Boolean @default(false) @map("checkout_enabled")
+  checkoutPaused      Boolean @default(false) @map("checkout_paused")
+  stockHoldMinutes    Int     @default(30) @map("stock_hold_minutes")
+  project             Project @relation(fields: [projectId], references: [id])
+
+  @@map("store_settings")
+}
+
+model Product {
+  id           String              @id @default(uuid()) @db.Uuid
+  workspaceId  String              @map("workspace_id") @db.Uuid
+  projectId    String              @map("project_id") @db.Uuid
+  name         String
+  description  String?
+  priceMinor   BigInt              @map("price_minor")
+  currency     String              @db.Char(3)
+  imageAssetId String?             @map("image_asset_id") @db.Uuid
+  availability Availability        @default(available)
+  stock        Int?
+  state        ProductState        @default(draft)
+  costMinor    BigInt?             @map("cost_minor")
+  sortOrder    Int                 @default(0) @map("sort_order")
+  images       ProductImage[]
+  variants     ProductVariant[]
+  collections  ProductCollection[]
+  project      Project             @relation(fields: [projectId], references: [id])
+
+  @@map("products")
+}
+
+model Order {
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  projectId       String           @map("project_id") @db.Uuid
+  reference       String           @unique
+  checkoutId      String           @unique @map("checkout_id")
+  currency        String           @db.Char(3)
+  subtotalMinor   BigInt           @map("subtotal_minor")
+  deliveryMinor   BigInt           @map("delivery_minor")
+  taxMinor        BigInt           @map("tax_minor")
+  totalMinor      BigInt           @map("total_minor")
+  totalsJson      Json             @map("totals_json")
+  paymentState    PaymentState     @default(pending) @map("payment_state")
+  fulfilmentState FulfilmentState  @default(new) @map("fulfilment_state")
+  stockHeldUntil  DateTime?        @map("stock_held_until")
+  shopperJson     Json             @map("shopper_json")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  customerId      String?          @map("customer_id") @db.Uuid
+  discountMinor   BigInt           @default(0) @map("discount_minor")
+  discountCode    String?          @map("discount_code")
+  source          String           @default("online")
+  customer        Customer?        @relation(fields: [customerId], references: [id])
+  project         Project          @relation(fields: [projectId], references: [id])
+  items           OrderItem[]
+  attempts        PaymentAttempt[]
+  events          PaymentEvent[]
+
+  @@index([projectId, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  workspaceId    String  @map("workspace_id") @db.Uuid
+  orderId        String  @map("order_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  nameSnapshot   String  @map("name_snapshot")
+  unitPriceMinor BigInt  @map("unit_price_minor")
+  quantity       Int
+  variantId      String? @map("variant_id") @db.Uuid
+  variantName    String? @map("variant_name")
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+model PaymentAttempt {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @map("workspace_id") @db.Uuid
+  orderId           String         @map("order_id") @db.Uuid
+  attemptNo         Int            @map("attempt_no")
+  idempotencyKey    String         @unique @map("idempotency_key")
+  providerReference String         @unique @map("provider_reference")
+  state             AttemptState   @default(initiated)
+  expiresAt         DateTime       @map("expires_at")
+  refundState       RefundState    @default(none) @map("refund_state")
+  nextCheckAt       DateTime       @default(now()) @map("next_check_at")
+  checks            Int            @default(0)
+  createdAt         DateTime       @default(now()) @map("created_at")
+  order             Order          @relation(fields: [orderId], references: [id])
+  events            PaymentEvent[]
+
+  @@unique([orderId, attemptNo])
+  @@map("payment_attempts")
+}
+
+model PaymentEvent {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  orderId           String          @map("order_id") @db.Uuid
+  attemptId         String?         @map("attempt_id") @db.Uuid
+  provider          String
+  providerEventId   String          @unique @map("provider_event_id")
+  providerReference String          @map("provider_reference")
+  status            String
+  amountMinor       BigInt          @map("amount_minor")
+  signatureValid    Boolean         @map("signature_valid")
+  receivedAt        DateTime        @default(now()) @map("received_at")
+  order             Order           @relation(fields: [orderId], references: [id])
+  attempt           PaymentAttempt? @relation(fields: [attemptId], references: [id])
+
+  @@map("payment_events")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Additions for the dashboard release (customers, messages, richer products, discounts, analytics).
+// These are not in the original 29-table diagram; they are listed in docs/CHECKLIST.md.
+// ---------------------------------------------------------------------------------------------
+
+/// A person who has ordered or written in. The phone number (digits with country code) is the usual identity in Ghana.
+model Customer {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  name        String
+  email       String?
+  phone       String?
+  city        String?
+  notes       String?
+  tags        String[]  @default([])
+  marketingOk Boolean   @default(false) @map("marketing_ok")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  project     Project   @relation(fields: [projectId], references: [id])
+  orders      Order[]
+  enquiries   Enquiry[]
+
+  @@unique([projectId, phone])
+  @@index([projectId, email])
+  @@map("customers")
+}
+
+enum MessageDirection {
+  inbound
+  outbound
+  note
+}
+
+enum MessageChannel {
+  form
+  email
+  whatsapp
+  phone
+  note
+}
+
+/// One line in an enquiry's conversation: the visitor's message, the owner's reply, or a private note.
+model EnquiryMessage {
+  id            String           @id @default(uuid()) @db.Uuid
+  workspaceId   String           @map("workspace_id") @db.Uuid
+  projectId     String           @map("project_id") @db.Uuid
+  enquiryId     String           @map("enquiry_id") @db.Uuid
+  direction     MessageDirection
+  channel       MessageChannel
+  body          String
+  authorUserId  String?          @map("author_user_id") @db.Uuid
+  deliveryState String           @default("sent") @map("delivery_state")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  enquiry       Enquiry          @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_messages")
+}
+
+model ProductImage {
+  id          String  @id @default(uuid()) @db.Uuid
+  workspaceId String  @map("workspace_id") @db.Uuid
+  projectId   String  @map("project_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  assetId     String  @map("asset_id") @db.Uuid
+  position    Int     @default(0)
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@map("product_images")
+}
+
+/// A choice on a product, such as glaze "Oat" or size "Large". Stock can be tracked per variant.
+model ProductVariant {
+  id              String  @id @default(uuid()) @db.Uuid
+  workspaceId     String  @map("workspace_id") @db.Uuid
+  projectId       String  @map("project_id") @db.Uuid
+  productId       String  @map("product_id") @db.Uuid
+  optionName      String  @map("option_name")
+  name            String
+  stock           Int?
+  priceDeltaMinor BigInt  @default(0) @map("price_delta_minor")
+  position        Int     @default(0)
+  product         Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@map("product_variants")
+}
+
+model Collection {
+  id          String              @id @default(uuid()) @db.Uuid
+  workspaceId String              @map("workspace_id") @db.Uuid
+  projectId   String              @map("project_id") @db.Uuid
+  name        String
+  createdAt   DateTime            @default(now()) @map("created_at")
+  project     Project             @relation(fields: [projectId], references: [id])
+  products    ProductCollection[]
+
+  @@unique([projectId, name])
+  @@map("collections")
+}
+
+model ProductCollection {
+  workspaceId  String     @map("workspace_id") @db.Uuid
+  productId    String     @map("product_id") @db.Uuid
+  collectionId String     @map("collection_id") @db.Uuid
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, collectionId])
+  @@map("product_collections")
+}
+
+enum DiscountKind {
+  percent
+  fixed
+}
+
+model Discount {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  projectId   String       @map("project_id") @db.Uuid
+  code        String
+  kind        DiscountKind
+  percentBp   Int?         @map("percent_bp")
+  amountMinor BigInt?      @map("amount_minor")
+  active      Boolean      @default(true)
+  startsAt    DateTime?    @map("starts_at")
+  endsAt      DateTime?    @map("ends_at")
+  usageLimit  Int?         @map("usage_limit")
+  timesUsed   Int          @default(0) @map("times_used")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  project     Project      @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, code])
+  @@map("discounts")
+}
+
+/// Anonymous visit events from public pages, for the Analytics screen. No names, emails or IP addresses are stored.
+model SiteEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  kind        String
+  visitorKey  String   @map("visitor_key")
+  source      String   @default("direct")
+  path        String?
+  productId   String?  @map("product_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  project     Project  @relation(fields: [projectId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([projectId, kind, createdAt])
+  @@map("site_events")
+}
+
+/// An edit to the draft that is not live yet. Cleared (stamped with the release) when the site is published.
+model DraftChange {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  projectId    String   @map("project_id") @db.Uuid
+  area         String
+  summary      String
+  beforeText   String?  @map("before_text")
+  afterText    String?  @map("after_text")
+  authorUserId String?  @map("author_user_id") @db.Uuid
+  releaseId    String?  @map("release_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  project      Project  @relation(fields: [projectId], references: [id])
+
+  @@index([projectId, releaseId])
+  @@map("draft_changes")
+}

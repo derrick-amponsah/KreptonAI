@@ -1,0 +1,6 @@
+/** @type {import('next').NextConfig} */
+export default {
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${process.env.API_PUBLIC_URL ?? "http://localhost:4000"}/:path*` }];
+  },
+};

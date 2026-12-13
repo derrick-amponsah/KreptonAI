@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="28" height="20" viewBox="0 0 28 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Ghana flag" clip-path="url(#clip0_0_49)">
+<path id="Vector" d="M25 0H3C1.34315 0 0 1.34315 0 3V17C0 18.6569 1.34315 20 3 20H25C26.6569 20 28 18.6569 28 17V3C28 1.34315 26.6569 0 25 0Z" fill="#006B3F"/>
+<path id="Vector_2" d="M25 0H3C1.34315 0 0 1.34315 0 3V10.3C0 11.9569 1.34315 13.3 3 13.3H25C26.6569 13.3 28 11.9569 28 10.3V3C28 1.34315 26.6569 0 25 0Z" fill="#FCD116"/>
+<path id="Vector_3" d="M25 0H3C1.34315 0 0 1.34315 0 3V3.7C0 5.35685 1.34315 6.7 3 6.7H25C26.6569 6.7 28 5.35685 28 3.7V3C28 1.34315 26.6569 0 25 0Z" fill="#CE1126"/>
+<path id="Vector_4" d="M28 5H0V7H28V5Z" fill="#CE1126"/>
+<path id="Vector_5" d="M28 12H0V14H28V12Z" fill="#006B3F"/>
+<path id="Vector_6" d="M14 6.6L15 9.3H17.8L15.5 11L16.4 13.7L14 12L11.6 13.7L12.5 11L10.2 9.3H13L14 6.6Z" fill="#111111"/>
+</g>
+<defs>
+<clipPath id="clip0_0_49">
+<rect width="28" height="20" fill="white"/>
+</clipPath>
+</defs>
+</svg>

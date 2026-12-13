@@ -1,0 +1,32 @@
+/* Figma screen 8 "Orders" specifics. Shared table/tab styles live in app/_commerce/ui.module.css. */
+
+/* Column widths from the design (Order 110, Date 150, Customer 210, Total 130, Payment 170, Fulfilment 170). */
+.colOrder { width: 110px; }
+.colDate { width: 150px; }
+.colCustomer { width: 210px; }
+.colTotal { width: 130px; }
+.colPay { width: 170px; }
+
+.ref { font-weight: 500; }
+
+/* Order detail drawer. */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; display: flex; justify-content: flex-end; }
+.drawer { width: 440px; max-width: 100vw; height: 100%; background: var(--bg-surface); box-shadow: var(--shadow-overlay); display: flex; flex-direction: column; outline: none; }
+.drawerHead { display: flex; align-items: flex-start; gap: 12px; padding: 20px 24px 16px; border-bottom: 1px solid var(--border); }
+.drawerBody { flex: 1; overflow-y: auto; padding: 20px 24px; display: grid; gap: 20px; align-content: start; }
+.drawerFoot { padding: 16px 24px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.badges { display: flex; gap: 8px; flex-wrap: wrap; }
+.sectionTitle { font: 600 15px/22px Inter, sans-serif; margin: 0 0 8px; }
+.items { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.item { display: flex; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.item:first-child { border-top: 0; }
+.qty { color: var(--text-secondary); min-width: 28px; }
+.totals { display: grid; gap: 6px; }
+.totalRow { display: flex; justify-content: space-between; gap: 12px; }
+.grand { font-weight: 600; padding-top: 6px; border-top: 1px solid var(--border); }
+.footActions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer { animation: slideIn .2s ease-out both; }
+  @keyframes slideIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
