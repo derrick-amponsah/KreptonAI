@@ -1,53 +1,112 @@
 "use client";
 import Link from "next/link";
-import { use, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Badge } from "@/components/Badge";
+import { use, useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { CoachMarks, type Tip } from "@/components/CoachMark";
 import { Modal } from "@/components/Modal";
-import { api } from "@/lib/api";
-import { useWorkspace, WorkspaceProvider } from "@/lib/workspace";
-import { CLAIM_LABEL, slugify, sleep, type Claim, type Section, type SectionContent, type SitePage, type Suggestion } from "../../_shared/site";
+import { api, ApiError } from "@/lib/api";
+import { useWorkspace } from "@/lib/workspace";
+import { sleep, type Section, type SitePage } from "../../_shared/site";
+import { IconBag, IconButton, IconDesktop, IconImage, IconPhone, IconPlus, IconRedo, IconTablet, IconText, IconUndo } from "./Icons";
+import { Inspector } from "./Inspector";
+import { ADDABLE_KINDS, KIND_HINT, kindLabel, type EditorContent, type Notice } from "./kinds";
+import { PagesPanel } from "./PagesPanel";
+import { Preview } from "./Preview";
 import styles from "./editor.module.css";
 
 const ALL_TIPS: Tip[] = [
-  { targetId: "pages-panel", title: "Your pages", body: "Add, rename or remove pages here. Navigation updates when you save." },
-  { targetId: "rework-btn", title: "Improve any section with AI", body: "Select a section and choose Rework. You see the suggestion first, and nothing changes until you apply it." },
-  { targetId: "flags", title: "Check the flags", body: "Amber flags mark details AI couldn’t confirm, like prices or hours. Fix them before you publish." },
+  { targetId: "pages-panel", title: "Your pages", body: "Add, rename, reorder or remove pages here. Navigation updates as you go." },
+  { targetId: "rework-btn", title: "Improve any section with AI", body: "Select a section and choose Rework with AI. You see the suggestion first, and nothing changes until you apply it." },
+  { targetId: "flags", title: "Check the flags", body: "Flags mark details AI couldn’t confirm, like prices or hours. Fix them before you publish." },
   { targetId: "publish-btn", title: "Publish when ready", body: "Preview on a phone first. Visitors keep seeing the old version until your new one is live." },
 ];
 
-const QUICK_INSTRUCTIONS = ["Make it shorter", "Make it friendlier", "Make it more formal", "Add more detail"];
+const NOT_YET = "This isn’t available yet. We’re still building it.";
+const DEVICES = [
+  { id: "desktop", label: "Desktop", width: "100%", Icon: IconDesktop },
+  { id: "tablet", label: "Tablet", width: "720px", Icon: IconTablet },
+  { id: "phone", label: "Phone", width: "380px", Icon: IconPhone },
+] as const;
+type Device = (typeof DEVICES)[number]["id"];
+type SaveState = "idle" | "saving" | "saved" | "error";
+type Tab = "pages" | "preview" | "edit";
+type Change = { id: string; area: string; summary: string };
+type HistoryEntry = { id: string; before: EditorContent; after: EditorContent; at: number };
 
-/** Figma screen 4 "Editor with walkthrough" (KRE-EDT-01, KRE-GEN-01/02, EDT-03, EDT-06). Full-screen editor layout. */
+const MAX_HISTORY = 100;
+const AUTOSAVE_MS = 800;
+
 export default function EditorPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = use(params);
   return (
-    <WorkspaceProvider>
+    <AppShell active="Design" width={1400}>
       <Editor projectId={projectId} />
-    </WorkspaceProvider>
+    </AppShell>
   );
 }
 
 function Editor({ projectId }: { projectId: string }) {
-  const { workspace, project, loading: wsLoading, refresh } = useWorkspace();
+  const { workspace, project, projects, loading: wsLoading, refresh } = useWorkspace();
+  const summary = projects.find((p) => p.id === projectId);
+  const isStore = (summary?.type ?? project?.type) === "store";
+  const businessName = (project?.id === projectId ? project.brief?.businessName : undefined) ?? summary?.name ?? project?.name ?? "Your site";
+
   const [pages, setPages] = useState<SitePage[] | null>(null);
+  const pagesRef = useRef<SitePage[] | null>(null);
   const [loadError, setLoadError] = useState<string>();
   const [pageId, setPageId] = useState<string>();
-  const [selected, setSelected] = useState<string>();
-  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "critical"; text: string }>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [notice, setNotice] = useState<Notice>();
   const [tips, setTips] = useState<Tip[] | null>(null);
+  const [device, setDevice] = useState<Device>("desktop");
+  const [tab, setTab] = useState<Tab>("preview");
+  const [save, setSave] = useState<SaveState>("idle");
+  const [pending, setPending] = useState(0);
+  const [changes, setChanges] = useState<Change[] | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Section>();
+  const [structBusy, setStructBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [, bump] = useReducer((n: number) => n + 1, 0);
 
+  const dirty = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const inflight = useRef<Promise<void>>(Promise.resolve());
+  const undoStack = useRef<HistoryEntry[]>([]);
+  const redoStack = useRef<HistoryEntry[]>([]);
+  const flushRef = useRef<() => Promise<void>>(async () => {});
+
+  const setBoth = (p: SitePage[]) => { pagesRef.current = p; setPages(p); };
+  const findSection = (id: string) => pagesRef.current?.flatMap((p) => p.sections).find((s) => s.id === id);
+
+  /* ------------------------------------------------------------ loading */
+
+  /** Loads pages. Sections with unsaved local edits keep their local text. */
   const load = useCallback(async () => {
     try {
-      const p = await api<SitePage[]>(`/projects/${projectId}/pages`);
-      setPages(p);
+      const server = await api<SitePage[]>(`/projects/${projectId}/pages`); // existing endpoint
+      const local = new Map<string, Section>();
+      pagesRef.current?.forEach((p) => p.sections.forEach((s) => local.set(s.id, s)));
+      const merged = server.map((p) => ({
+        ...p,
+        sections: p.sections.map((s) => (dirty.current.has(s.id) && local.has(s.id) ? { ...s, contentJson: local.get(s.id)!.contentJson } : s)),
+      }));
+      pagesRef.current = merged;
+      setPages(merged);
       setLoadError(undefined);
-      return p;
+      return merged;
     } catch (e) {
       setLoadError((e as Error).message);
       return null;
     }
+  }, [projectId]);
+
+  const loadChanges = useCallback(async () => {
+    try {
+      // CONTRACT: editor.changes
+      const list = await api<Change[]>(`/projects/${projectId}/changes`);
+      setChanges(Array.isArray(list) ? list : null);
+    } catch { setChanges(null); }
   }, [projectId]);
 
   useEffect(() => {
@@ -55,13 +114,245 @@ function Editor({ projectId }: { projectId: string }) {
     void load().then((p) => {
       if (p?.length) {
         setPageId((cur) => cur ?? p[0]!.id);
-        setSelected((cur) => cur ?? p[0]!.sections[0]?.id);
+        setSelectedId((cur) => cur ?? p[0]!.sections[0]?.id);
       }
     });
-  }, [wsLoading, workspace, load]);
+    void loadChanges();
+  }, [wsLoading, workspace, load, loadChanges]);
 
   const page = pages?.find((p) => p.id === pageId) ?? pages?.[0];
-  const openClaims = pages?.flatMap((p) => p.sections.flatMap((s) => s.claims)) ?? [];
+  const selected = page?.sections.find((s) => s.id === selectedId);
+
+  /* ------------------------------------------------------------ autosave */
+
+  const flush = useCallback((): Promise<void> => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = undefined; }
+    const run = async () => {
+      while (dirty.current.size) {
+        setSave("saving");
+        let failed = false;
+        for (const id of [...dirty.current]) {
+          const sec = pagesRef.current?.flatMap((p) => p.sections).find((s) => s.id === id);
+          if (!sec) { dirty.current.delete(id); continue; }
+          const sent = JSON.stringify(sec.contentJson);
+          try {
+            await api(`/projects/${projectId}/sections/${id}`, { method: "PUT", body: sent }); // existing endpoint
+            const now = pagesRef.current?.flatMap((p) => p.sections).find((s) => s.id === id);
+            if (!now || JSON.stringify(now.contentJson) === sent) dirty.current.delete(id);
+          } catch { failed = true; }
+        }
+        setPending(dirty.current.size);
+        if (failed) {
+          setSave("error");
+          timer.current = setTimeout(() => void flushRef.current(), 4000);
+          return;
+        }
+      }
+      setSave("saved");
+      void load(); // picks up claims that changed with the edit
+      void loadChanges();
+      void refresh();
+    };
+    inflight.current = inflight.current.then(run, run);
+    return inflight.current;
+  }, [projectId, load, loadChanges, refresh]);
+  flushRef.current = flush;
+
+  const scheduleSave = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flushRef.current(), AUTOSAVE_MS);
+  };
+
+  useEffect(() => {
+    if (save !== "saved") return;
+    const t = setTimeout(() => setSave((s) => (s === "saved" ? "idle" : s)), 2500);
+    return () => clearTimeout(t);
+  }, [save]);
+
+  // Warn before leaving with edits that are not saved yet; save what we can when leaving the screen.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current.size) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); if (dirty.current.size) void flushRef.current(); };
+  }, []);
+
+  /** Applies new content to a section on screen and queues it for saving. */
+  const applyContent = (id: string, next: EditorContent) => {
+    const cur = pagesRef.current;
+    if (!cur) return;
+    setBoth(cur.map((p) => ({ ...p, sections: p.sections.map((s) => (s.id === id ? { ...s, contentJson: next } : s)) })));
+    dirty.current.add(id);
+    setPending(dirty.current.size);
+    setSave((s) => (s === "error" ? s : "idle"));
+    scheduleSave();
+  };
+
+  /* ------------------------------------------------------------ undo / redo */
+
+  const edit = (id: string, next: EditorContent) => {
+    const before = findSection(id)?.contentJson as EditorContent | undefined;
+    if (!before) return;
+    const now = Date.now();
+    const top = undoStack.current[undoStack.current.length - 1];
+    if (top && top.id === id && now - top.at < 1200) { top.after = next; top.at = now; }
+    else {
+      undoStack.current.push({ id, before, after: next, at: now });
+      if (undoStack.current.length > MAX_HISTORY) undoStack.current.shift();
+    }
+    redoStack.current = [];
+    applyContent(id, next);
+    bump();
+  };
+
+  const undo = () => {
+    let e = undoStack.current.pop();
+    while (e && !findSection(e.id)) e = undoStack.current.pop();
+    if (e) { redoStack.current.push(e); jumpTo(e.id); applyContent(e.id, e.before); }
+    bump();
+  };
+  const redo = () => {
+    let e = redoStack.current.pop();
+    while (e && !findSection(e.id)) e = redoStack.current.pop();
+    if (e) { undoStack.current.push({ ...e, at: 0 }); jumpTo(e.id); applyContent(e.id, e.after); }
+    bump();
+  };
+  const jumpTo = (sectionId: string) => {
+    const p = pagesRef.current?.find((x) => x.sections.some((s) => s.id === sectionId));
+    if (p) setPageId(p.id);
+    setSelectedId(sectionId);
+  };
+
+  const undoRef = useRef(undo); undoRef.current = undo;
+  const redoRef = useRef(redo); redoRef.current = redo;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undoRef.current(); }
+      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redoRef.current(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /* ------------------------------------------------------------ structure (CONTRACT: editor.structure) */
+
+  async function contract(path: string, method: "POST" | "DELETE", body?: unknown): Promise<{ ok: true; data: any } | { ok: false; message: string }> {
+    try {
+      const data = await api<any>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { ok: true, data };
+    } catch (e) {
+      const st = e instanceof ApiError ? e.status : 0;
+      return { ok: false, message: st === 404 || st === 405 || st === 501 ? NOT_YET : (e as Error).message };
+    }
+  }
+
+  async function afterStructure(message?: string, focusId?: string) {
+    const p = await load();
+    void loadChanges();
+    void refresh();
+    if (focusId && p?.some((x) => x.sections.some((s) => s.id === focusId))) setSelectedId(focusId);
+    if (message) setNotice({ tone: "success", text: message });
+  }
+
+  async function addSection(kind: string) {
+    if (!page) return;
+    setMenuOpen(false);
+    setStructBusy(true);
+    await flush();
+    const at = selected ? page.sections.findIndex((s) => s.id === selected.id) + 1 : page.sections.length;
+    const r = await contract(`/projects/${projectId}/pages/${page.id}/sections`, "POST", { kind, position: at }); // CONTRACT: editor.structure
+    if (r.ok) await afterStructure(`${kindLabel(kind)} section added.`, r.data?.id);
+    else setNotice({ tone: "warning", text: r.message });
+    setStructBusy(false);
+  }
+
+  async function duplicateSection(id: string) {
+    setStructBusy(true);
+    await flush();
+    const r = await contract(`/projects/${projectId}/sections/${id}/duplicate`, "POST"); // CONTRACT: editor.structure
+    if (r.ok) await afterStructure("Section duplicated.", r.data?.id);
+    else setNotice({ tone: "warning", text: r.message });
+    setStructBusy(false);
+  }
+
+  async function deleteSection() {
+    if (!confirmDelete) return;
+    const id = confirmDelete.id;
+    setStructBusy(true);
+    await flush();
+    const r = await contract(`/projects/${projectId}/sections/${id}`, "DELETE"); // CONTRACT: editor.structure
+    setConfirmDelete(undefined);
+    if (r.ok) {
+      const idx = page?.sections.findIndex((s) => s.id === id) ?? 0;
+      const neighbour = page?.sections[idx + 1] ?? page?.sections[idx - 1];
+      setSelectedId(neighbour?.id);
+      await afterStructure("Section deleted.");
+    } else setNotice({ tone: "warning", text: r.message });
+    setStructBusy(false);
+  }
+
+  async function moveSection(id: string, direction: "up" | "down") {
+    if (!page) return;
+    setStructBusy(true);
+    await flush();
+    const r = await contract(`/projects/${projectId}/sections/${id}/move`, "POST", { direction }); // CONTRACT: editor.structure
+    if (r.ok) await afterStructure(undefined, id);
+    else if (r.message === NOT_YET) {
+      // Fallback: swap the text of two neighbours of the same kind through the existing save endpoint.
+      const i = page.sections.findIndex((s) => s.id === id);
+      const a = page.sections[i];
+      const b = page.sections[direction === "up" ? i - 1 : i + 1];
+      if (a && b && a.kind === b.kind) {
+        const ac = a.contentJson as EditorContent;
+        applyContent(a.id, b.contentJson as EditorContent);
+        applyContent(b.id, ac);
+        setSelectedId(b.id);
+        setNotice({ tone: "success", text: "Section moved." });
+      } else setNotice({ tone: "warning", text: "Moving sections around isn’t available yet." });
+    } else setNotice({ tone: "warning", text: r.message });
+    setStructBusy(false);
+  }
+
+  async function reorderPage(id: string, direction: "up" | "down") {
+    const list = pagesRef.current;
+    if (!list) return;
+    const i = list.findIndex((p) => p.id === id);
+    const j = direction === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const ids = list.map((p) => p.id);
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    const r = await contract(`/projects/${projectId}/pages/reorder`, "POST", { pageIds: ids }); // CONTRACT: editor.structure
+    if (r.ok) await afterStructure("Page order updated.");
+    else setNotice({ tone: "warning", text: r.message === NOT_YET ? "Reordering pages isn’t available yet." : r.message });
+  }
+
+  /* ------------------------------------------------------------ dock actions */
+
+  const needSection = () => setNotice({ tone: "warning", text: "Select a section on the page first." });
+  const focusSoon = (id: string) => { setTab("edit"); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(id)?.focus())); };
+
+  function dockImage() {
+    if (!selected) return needSection();
+    focusSoon("insp-image");
+  }
+  function dockButton() {
+    if (!selected) return needSection();
+    const c = selected.contentJson as EditorContent;
+    if (!c.cta) edit(selected.id, { ...c, cta: { label: "Get in touch", action: "enquiry" } });
+    focusSoon("insp-cta");
+  }
+
+  // Close the add menu on outside click or Escape.
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const down = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [menuOpen]);
 
   // Start the walkthrough once the editor has content, using only steps whose targets are on screen.
   useEffect(() => {
@@ -70,59 +361,81 @@ function Editor({ projectId }: { projectId: string }) {
     return () => cancelAnimationFrame(id);
   }, [tips, page, selected]);
 
-  const afterChange = useCallback(async () => {
-    await load();
-    void refresh();
-  }, [load, refresh]);
+  /* ------------------------------------------------------------ render */
 
-  const name = project?.brief?.businessName ?? project?.name ?? "Your site";
+  const openClaims = pages?.flatMap((p) => p.sections.flatMap((s) => s.claims)).length ?? 0;
+  const hasUnpublished = summary?.hasUnpublished ?? project?.hasUnpublished ?? false;
+  const base = changes
+    ? changes.length ? `${changes.length} unpublished change${changes.length === 1 ? "" : "s"}` : "No unpublished changes"
+    : hasUnpublished || pending > 0 ? "Unpublished changes" : "No unpublished changes";
+  const saveText = save === "saving" ? "Saving…" : save === "error" ? "Couldn’t save, retrying" : save === "saved" ? "Saved" : pending > 0 ? "Saving soon…" : "autosaved";
+  const width = DEVICES.find((d) => d.id === device)!.width;
+
+  const actions = {
+    move: (id: string, d: "up" | "down") => void moveSection(id, d),
+    duplicate: (id: string) => void duplicateSection(id),
+    remove: (id: string) => setConfirmDelete(findSection(id)),
+  };
+
+  const afterServer = useCallback(async () => { await load(); void loadChanges(); void refresh(); }, [load, loadChanges, refresh]);
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>
-        <Link href="/sites" className={styles.exit} aria-label="Exit editor and go back to Sites">
-          <span aria-hidden>←</span> Sites
-        </Link>
-        <span className={styles.divider} aria-hidden />
-        <div className={styles.siteName}>
-          <strong>{wsLoading ? "Loading…" : name}</strong>
-          {project && (
-            <Badge tone={project.status === "live" ? "success" : project.status === "offline" ? "neutral" : "info"}>
-              {project.status === "live" ? (project.hasUnpublished ? "Live · unpublished changes" : "Live") : project.status === "offline" ? "Offline" : "Draft"}
-            </Badge>
-          )}
+      <header className={styles.head}>
+        <div className={styles.titleBlock}>
+          <p className="eyebrow">Design &amp; pages</p>
+          <h1>{page ? `${page.title} page` : "Design & pages"}</h1>
+          <p className={styles.status} role="status" aria-live="polite" data-state={save}>{base} · {saveText}</p>
         </div>
-        <div className="spacer" />
-        {openClaims.length > 0 && (
-          <span className={styles.flagCount} role="status">{openClaims.length} flag{openClaims.length === 1 ? "" : "s"} to check</span>
-        )}
-        <Link href={`/sites/${projectId}/preview`} className={styles.linkBtn} data-variant="secondary">Preview</Link>
-        <Link href={`/sites/${projectId}/preview`} className={styles.linkBtn} data-variant="primary" id="publish-btn">Publish</Link>
+        <div className={styles.headActions}>
+          <div role="radiogroup" aria-label="Preview size" className={styles.devices}>
+            {DEVICES.map(({ id, label, Icon }) => (
+              <label key={id} title={label}>
+                <input type="radio" name="device" value={id} checked={device === id} onChange={() => setDevice(id)} />
+                <span><Icon /> <span className={styles.deviceLabel}>{label}</span></span>
+              </label>
+            ))}
+          </div>
+          <Link href={`/sites/${projectId}/preview`} className={styles.linkBtn} data-variant="secondary">Preview</Link>
+          <Link href={`/sites/${projectId}/domain`} className={styles.linkBtn} data-variant="primary" id="publish-btn">Publish changes</Link>
+        </div>
       </header>
 
       {notice && (
         <div className={styles.notice} data-tone={notice.tone} role="status">
-          {notice.text}
-          <button className={styles.noticeClose} onClick={() => setNotice(undefined)} aria-label="Dismiss message">✕</button>
+          <span>{notice.text}</span>
+          <button type="button" className={styles.noticeClose} onClick={() => setNotice(undefined)} aria-label="Dismiss message">✕</button>
         </div>
       )}
+      {openClaims > 0 && <p className={styles.flagCount} role="status">{openClaims} detail{openClaims === 1 ? "" : "s"} to check before you publish</p>}
 
-      <div className={styles.body}>
-        <PagesPanel
-          projectId={projectId}
-          pages={pages}
-          current={page?.id}
-          onSelect={(id) => { setPageId(id); setSelected(pages?.find((p) => p.id === id)?.sections[0]?.id); }}
-          onChanged={async (focusId, message) => {
-            const p = await load();
-            void refresh();
-            if (focusId) setPageId(focusId);
-            else if (p && !p.some((x) => x.id === pageId)) setPageId(p[0]?.id);
-            if (message) setNotice(message);
-          }}
-        />
+      <div className={styles.tabs} role="tablist" aria-label="Editor panels">
+        {([["pages", "Pages"], ["preview", "Preview"], ["edit", "Edit"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
 
-        <main className={styles.canvas} aria-busy={pages === null}>
+      <div className={styles.canvas}>
+        <aside id="panel-pages" className={styles.panel} data-side="left" data-show={tab === "pages" || undefined} aria-label="Pages and sections">
+          <PagesPanel
+            projectId={projectId}
+            pages={pages}
+            current={page}
+            selectedId={selected?.id}
+            onSelectPage={(id) => { setPageId(id); setSelectedId(pages?.find((p) => p.id === id)?.sections[0]?.id); }}
+            onSelectSection={(id) => { setSelectedId(id); setTab("preview"); }}
+            onChanged={async (focusId, n) => {
+              const p = await load();
+              void refresh();
+              if (focusId) { setPageId(focusId); setSelectedId(undefined); }
+              else if (p && !p.some((x) => x.id === pageId)) { setPageId(p[0]?.id); setSelectedId(p[0]?.sections[0]?.id); }
+              if (n) setNotice(n);
+            }}
+            onReorder={(id, d) => void reorderPage(id, d)}
+          />
+        </aside>
+
+        <main className={styles.stage} id="panel-preview" data-show={tab === "preview" || undefined} aria-busy={pages === null} aria-label="Page preview">
           {loadError ? (
             <div className={`card ${styles.empty}`} role="alert">
               <h3>We couldn’t load your pages</h3>
@@ -130,7 +443,7 @@ function Editor({ projectId }: { projectId: string }) {
               <Button onClick={() => void load()}>Try again</Button>
             </div>
           ) : pages === null ? (
-            <div className={styles.sheet} aria-label="Loading pages">
+            <div className={styles.frame} aria-label="Loading pages" style={{ "--frame-w": width } as CSSProperties}>
               {[0, 1, 2].map((i) => (
                 <div key={i} className={styles.skeletonSection}>
                   <div className="skeleton" style={{ height: 28, width: "55%" }} />
@@ -140,199 +453,130 @@ function Editor({ projectId }: { projectId: string }) {
               ))}
             </div>
           ) : pages.length === 0 ? (
-            <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} onReady={async () => {
+            <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} title="Your site has no pages yet" onReady={async () => {
               const p = await load();
               void refresh();
-              if (p?.length) { setPageId(p[0]!.id); setSelected(p[0]!.sections[0]?.id); }
+              if (p?.length) { setPageId(p[0]!.id); setSelectedId(p[0]!.sections[0]?.id); }
             }} />
+          ) : page && page.sections.length === 0 ? (
+            <div className={styles.frame} style={{ "--frame-w": width } as CSSProperties}>
+              <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} title="This page is empty" inline
+                onReady={async () => { await load(); void refresh(); }}
+                extra={<Button variant="secondary" onClick={() => void addSection("text")} disabled={structBusy}>Add section</Button>} />
+            </div>
           ) : page && (
-            <article className={styles.sheet} aria-label={`${page.title} page`}>
-              {page.sections.length === 0 && (
-                <div className={styles.empty}>
-                  <h3>This page is empty</h3>
-                  <p className="muted">Sections are created when AI drafts your site. Generate a new draft from the brief, or remove this page.</p>
-                </div>
-              )}
-              {page.sections.map((s) => (
-                <SectionBlock
-                  key={s.id}
-                  projectId={projectId}
-                  section={s}
-                  selected={selected === s.id}
-                  flagAnchor={s.id === firstFlagged(page.sections)}
-                  onSelect={() => setSelected(s.id)}
-                  onChanged={afterChange}
-                  onNotice={setNotice}
-                />
-              ))}
-            </article>
+            <Preview
+              projectId={projectId}
+              businessName={businessName}
+              pages={pages}
+              page={page}
+              selectedId={selected?.id}
+              width={width}
+              onSelect={setSelectedId}
+              onSelectPage={(id) => { setPageId(id); setSelectedId(pages.find((p) => p.id === id)?.sections[0]?.id); }}
+              actions={actions}
+            />
           )}
         </main>
+
+        <aside id="panel-edit" className={styles.panel} data-side="right" data-show={tab === "edit" || undefined} aria-label="Section settings">
+          <Inspector
+            projectId={projectId}
+            section={selected}
+            onChange={(next) => selected && edit(selected.id, next)}
+            beforeServer={flush}
+            afterServer={afterServer}
+            onNotice={setNotice}
+          />
+        </aside>
       </div>
+
+      <div className={styles.dock} role="toolbar" aria-label="Add to page">
+        <span className={styles.dockLabel}>Add to page</span>
+        <div className={styles.menuWrap} ref={menuRef}>
+          <button type="button" className={styles.dockBtn} aria-haspopup="menu" aria-expanded={menuOpen} disabled={!page || structBusy} onClick={() => setMenuOpen((o) => !o)}>
+            <IconPlus /> Add section
+          </button>
+          {menuOpen && (
+            <ul className={styles.menu} role="menu" aria-label="Section kinds">
+              {ADDABLE_KINDS.filter((k) => k !== "products" || isStore).map((k) => (
+                <li key={k} role="none">
+                  <button type="button" role="menuitem" className={styles.menuItem} onClick={() => void addSection(k)}>
+                    <strong>{kindLabel(k)}</strong><span>{KIND_HINT[k]}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button type="button" className={styles.dockBtn} disabled={!page || structBusy} onClick={() => void addSection("text")}><IconText /> Text</button>
+        <button type="button" className={styles.dockBtn} disabled={!page} onClick={dockImage}><IconImage /> Image</button>
+        {isStore && <button type="button" className={styles.dockBtn} disabled={!page || structBusy} onClick={() => void addSection("products")}><IconBag /> Products</button>}
+        <button type="button" className={styles.dockBtn} disabled={!page} onClick={dockButton}><IconButton /> Button</button>
+        <span className={styles.dockSep} aria-hidden />
+        <button type="button" className={styles.dockBtn} onClick={undo} disabled={undoStack.current.length === 0} aria-label="Undo" title="Undo (Ctrl+Z)"><IconUndo /> <span className={styles.dockText}>Undo</span></button>
+        <button type="button" className={styles.dockBtn} onClick={redo} disabled={redoStack.current.length === 0} aria-label="Redo" title="Redo (Shift+Ctrl+Z)"><IconRedo /> <span className={styles.dockText}>Redo</span></button>
+      </div>
+
+      {confirmDelete && (
+        <Modal label="Delete section" width={440}>
+          <h3>Delete this {kindLabel(confirmDelete.kind).toLowerCase()} section?</h3>
+          <p className="muted">It is removed from your draft. Your live site doesn’t change until you publish.</p>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <Button variant="secondary" onClick={() => setConfirmDelete(undefined)} disabled={structBusy}>Keep section</Button>
+            <Button onClick={() => void deleteSection()} disabled={structBusy} style={{ background: "var(--critical-text)" }}>{structBusy ? "Deleting…" : "Delete section"}</Button>
+          </div>
+        </Modal>
+      )}
 
       {tips && tips.length > 0 && <CoachMarks tips={tips} storageKey="krepton.tips.editor" />}
     </div>
   );
 }
 
-const firstFlagged = (sections: Section[]) => sections.find((s) => s.claims.length)?.id;
+/* ---------------------------------------------------------------- Empty state: AI first draft */
 
-/* ---------------------------------------------------------------- Pages panel */
-
-function PagesPanel({ projectId, pages, current, onSelect, onChanged }: {
-  projectId: string;
-  pages: SitePage[] | null;
-  current?: string;
-  onSelect: (id: string) => void;
-  onChanged: (focusId?: string, message?: { tone: "success" | "warning" | "critical"; text: string }) => Promise<void>;
+function GenerateDraft({ projectId, hasBrief, title, inline, extra, onReady }: {
+  projectId: string; hasBrief: boolean; title: string; inline?: boolean; extra?: ReactNode; onReady: () => Promise<void>;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [renaming, setRenaming] = useState<string>();
-  const [removing, setRemoving] = useState<SitePage>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  async function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const title = String(new FormData(e.currentTarget).get("title") ?? "").trim();
-    if (!title) return setError("Enter a page name.");
-    setBusy(true); setError(undefined);
-    try {
-      const p = await api<{ id: string }>(`/projects/${projectId}/pages`, { method: "POST", body: JSON.stringify({ title, slug: slugify(title) }) });
-      setAdding(false);
-      await onChanged(p.id, { tone: "success", text: `“${title}” added. It stays a draft until you publish.` });
-    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  }
-
-  async function rename(e: FormEvent<HTMLFormElement>, id: string) {
-    e.preventDefault();
-    const title = String(new FormData(e.currentTarget).get("title") ?? "").trim();
-    if (!title) return setError("Enter a page name.");
-    setBusy(true); setError(undefined);
-    try {
-      await api(`/projects/${projectId}/pages/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
-      setRenaming(undefined);
-      await onChanged(id);
-    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  }
-
-  async function remove() {
-    if (!removing) return;
-    setBusy(true); setError(undefined);
-    try {
-      const r = await api<{ removed: string; brokenLinks: unknown[] }>(`/projects/${projectId}/pages/${removing.id}`, { method: "DELETE" });
-      const title = removing.title;
-      setRemoving(undefined);
-      await onChanged(undefined, r.brokenLinks?.length
-        ? { tone: "warning", text: `“${title}” removed. ${r.brokenLinks.length} link(s) on other pages now point nowhere. Update them before you publish.` }
-        : { tone: "success", text: `“${title}” removed.` });
-    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  }
-
-  return (
-    <aside id="pages-panel" className={styles.pagesPanel} aria-label="Pages">
-      <p className={styles.panelLabel}>Pages</p>
-      {pages === null && [0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 32, margin: "2px 0" }} />)}
-      <ul className={styles.pageList}>
-        {pages?.map((p) => (
-          <li key={p.id}>
-            {renaming === p.id ? (
-              <form onSubmit={(e) => void rename(e, p.id)} className={styles.inlineForm}>
-                <label className={styles.srOnly} htmlFor={`rename-${p.id}`}>New name for {p.title}</label>
-                <input id={`rename-${p.id}`} name="title" defaultValue={p.title} autoFocus className={styles.input} />
-                <div className="row" style={{ gap: 6 }}>
-                  <Button type="submit" disabled={busy}>Save</Button>
-                  <Button type="button" variant="plain" onClick={() => setRenaming(undefined)}>Cancel</Button>
-                </div>
-              </form>
-            ) : (
-              <div className={styles.pageRow}>
-                <button className={styles.pageItem} aria-current={p.id === current ? "page" : undefined} onClick={() => onSelect(p.id)}>
-                  <span className={styles.pageTitle}>{p.title}</span>
-                  {p.sections.some((s) => s.claims.length) && <span className={styles.dot} aria-label="Has flags to check" />}
-                </button>
-                {p.id === current && (
-                  <span className={styles.pageActions}>
-                    <button className={styles.iconBtn} onClick={() => { setRenaming(p.id); setError(undefined); }} aria-label={`Rename ${p.title}`}>Rename</button>
-                    <button className={styles.iconBtn} onClick={() => setRemoving(p)} aria-label={`Remove ${p.title}`}>Remove</button>
-                  </span>
-                )}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {adding ? (
-        <form onSubmit={(e) => void add(e)} className={styles.inlineForm}>
-          <label htmlFor="new-page" className={styles.smallLabel}>Page name</label>
-          <input id="new-page" name="title" placeholder="e.g. About us" autoFocus className={styles.input} />
-          <div className="row" style={{ gap: 6 }}>
-            <Button type="submit" disabled={busy}>{busy ? "Adding…" : "Add"}</Button>
-            <Button type="button" variant="plain" onClick={() => { setAdding(false); setError(undefined); }}>Cancel</Button>
-          </div>
-        </form>
-      ) : (
-        pages !== null && <button className={styles.addPage} onClick={() => setAdding(true)}>+ Add page</button>
-      )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
-
-      {removing && (
-        <Modal label={`Remove ${removing.title}`} width={440}>
-          <h3>Remove “{removing.title}”?</h3>
-          <p className="muted">The page and its sections are deleted from your draft. Your live site doesn’t change until you publish.</p>
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <Button variant="secondary" onClick={() => setRemoving(undefined)} disabled={busy}>Keep page</Button>
-            <Button onClick={() => void remove()} disabled={busy} style={{ background: "var(--critical-text)" }}>{busy ? "Removing…" : "Remove page"}</Button>
-          </div>
-        </Modal>
-      )}
-    </aside>
-  );
-}
-
-/* ---------------------------------------------------------------- Empty state: generate draft */
-
-function GenerateDraft({ projectId, hasBrief, onReady }: { projectId: string; hasBrief: boolean; onReady: () => Promise<void> }) {
   const [state, setState] = useState<"idle" | "pending" | "slow">("idle");
   const [error, setError] = useState<string>();
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function generate() {
     setError(undefined);
     setState("pending");
     try {
-      await api(`/projects/${projectId}/ai/draft`, { method: "POST" });
-      // The draft is written by a background worker; poll for pages for up to ~2 minutes.
+      await api(`/projects/${projectId}/ai/draft`, { method: "POST" }); // existing endpoint
+      // A background worker writes the draft; poll for sections for up to about 2 minutes.
       for (let i = 0; i < 60 && alive.current; i++) {
         await sleep(2000);
-        const pages = await api<unknown[]>(`/projects/${projectId}/pages`);
-        if (pages.length) return void (await onReady());
+        const list = await api<SitePage[]>(`/projects/${projectId}/pages`);
+        if (list.some((p) => p.sections.length)) return void (await onReady());
         if (i === 15) setState("slow");
       }
       if (alive.current) { setState("idle"); setError("Your draft is taking longer than usual. Leave this page open or come back in a few minutes."); }
     } catch (e) {
-      setState("idle");
-      setError((e as Error).message);
+      if (alive.current) { setState("idle"); setError((e as Error).message); }
     }
   }
 
   return (
-    <div className={`card ${styles.empty}`}>
+    <div className={inline ? styles.emptyInline : `card ${styles.empty}`}>
       <span className={styles.emptyIcon} aria-hidden><img src="/icons/sparkles.svg" alt="" width={24} height={24} /></span>
-      <h3>Your site has no pages yet</h3>
-      <p className="muted">
-        AI writes a first draft from your business brief. It uses only facts you gave us and flags anything it couldn’t confirm.
-      </p>
+      <h3>{title}</h3>
+      <p className="muted">AI writes a first draft from your business brief. It uses only facts you gave us and flags anything it couldn’t confirm. You can also add sections yourself.</p>
       {state === "idle" ? (
-        hasBrief ? (
-          <Button onClick={() => void generate()}>Generate draft</Button>
-        ) : (
-          <>
-            <p className={styles.error}>Finish your business brief first so AI has facts to work from.</p>
-            <Link href={`/sites/${projectId}/brief`} className={styles.linkBtn} data-variant="primary">Open the brief</Link>
-          </>
-        )
+        <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+          {hasBrief ? <Button onClick={() => void generate()}>Generate first draft with AI</Button> : (
+            <>
+              <p className={styles.error}>Finish your business brief first so AI has facts to work from.</p>
+              <Link href={`/sites/${projectId}/brief`} className={styles.linkBtn} data-variant="primary">Open the brief</Link>
+            </>
+          )}
+          {extra}
+        </div>
       ) : (
         <div className={styles.pending} role="status" aria-live="polite">
           <span className={styles.spinner} aria-hidden />
@@ -341,242 +585,9 @@ function GenerateDraft({ projectId, hasBrief, onReady }: { projectId: string; ha
       )}
       {error && (
         <p className={styles.error} role="alert">
-          {error}{" "}
-          {/brief/i.test(error) && <Link href={`/sites/${projectId}/brief`}>Open the brief</Link>}
+          {error} {/brief/i.test(error) && <Link href={`/sites/${projectId}/brief`}>Open the brief</Link>}
         </p>
       )}
     </div>
-  );
-}
-
-/* ---------------------------------------------------------------- Section */
-
-function SectionBlock({ projectId, section, selected, flagAnchor, onSelect, onChanged, onNotice }: {
-  projectId: string;
-  section: Section;
-  selected: boolean;
-  flagAnchor: boolean;
-  onSelect: () => void;
-  onChanged: () => Promise<void>;
-  onNotice: (n: { tone: "success" | "warning" | "critical"; text: string }) => void;
-}) {
-  const [mode, setMode] = useState<"view" | "edit" | "rework">("view");
-  const [suggestion, setSuggestion] = useState<Suggestion>();
-  const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
-
-  // Pick up a suggestion requested earlier (e.g. before a reload).
-  useEffect(() => {
-    if (!selected || suggestion) return;
-    api<Suggestion[]>(`/projects/${projectId}/ai/suggestions`)
-      .then((list) => {
-        const s = list.find((x) => x.sectionId === section.id);
-        if (s && alive.current) { setSuggestion(s); if (!s.proposedJson) void poll(s.id); }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
-
-  async function poll(id: string) {
-    setWaiting(true);
-    for (let i = 0; i < 45 && alive.current; i++) {
-      await sleep(2000);
-      try {
-        const s = await api<Suggestion>(`/projects/${projectId}/ai/suggestions/${id}`);
-        if (s.proposedJson || s.state !== "pending") { setSuggestion(s); setWaiting(false); return; }
-      } catch (e) { setError((e as Error).message); setWaiting(false); return; }
-    }
-    if (alive.current) { setWaiting(false); setError("AI is taking longer than usual. Check back in a minute."); }
-  }
-
-  async function requestRework(instruction: string) {
-    setError(undefined); setBusy(true);
-    try {
-      const s = await api<Suggestion>(`/projects/${projectId}/ai/sections/${section.id}/rework`, { method: "POST", body: JSON.stringify({ instruction }) });
-      setSuggestion(s);
-      setMode("view");
-      void poll(s.id);
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-
-  async function decide(apply: boolean) {
-    if (!suggestion) return;
-    setBusy(true); setError(undefined);
-    try {
-      await api(`/projects/${projectId}/ai/suggestions/${suggestion.id}/${apply ? "apply" : "dismiss"}`, { method: "POST" });
-      setSuggestion(undefined);
-      if (apply) { await onChanged(); onNotice({ tone: "success", text: "Suggestion applied. Check any new flags before you publish." }); }
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-
-  async function confirmClaim(c: Claim) {
-    setError(undefined);
-    try {
-      await api(`/projects/${projectId}/claims/${c.id}/confirm`, { method: "POST" });
-      await onChanged();
-    } catch (e) { setError((e as Error).message); }
-  }
-
-  async function save(content: SectionContent) {
-    setBusy(true); setError(undefined);
-    try {
-      await api(`/projects/${projectId}/sections/${section.id}`, { method: "PUT", body: JSON.stringify(content) });
-      setMode("view");
-      await onChanged();
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-
-  const c = section.contentJson;
-  return (
-    <section
-      className={styles.section}
-      data-selected={selected || undefined}
-      data-kind={section.kind}
-      onClick={() => !selected && onSelect()}
-      aria-label={`${section.kind} section${c.heading ? `: ${c.heading}` : ""}`}
-    >
-      {!selected && (
-        <button className={styles.selectHit} onClick={onSelect} aria-label={`Select ${section.kind} section to edit`} />
-      )}
-      {selected && mode !== "edit" && (
-        <div className={styles.toolbar} role="toolbar" aria-label="Section actions">
-          <span className={styles.toolbarKind}>{section.kind}</span>
-          <button className={styles.toolBtn} onClick={() => setMode("edit")}>Edit</button>
-          <button id="rework-btn" className={styles.toolBtnBrand} onClick={() => setMode(mode === "rework" ? "view" : "rework")} aria-expanded={mode === "rework"} disabled={waiting}>
-            <img src="/icons/sparkles.svg" alt="" width={14} height={14} className={styles.invertIcon} /> Rework with AI
-          </button>
-        </div>
-      )}
-
-      {mode === "edit" ? (
-        <SectionForm content={c} busy={busy} onCancel={() => setMode("view")} onSave={(v) => void save(v)} />
-      ) : (
-        <SectionView content={c} kind={section.kind} />
-      )}
-
-      {section.claims.length > 0 && mode !== "edit" && (
-        <div id={flagAnchor ? "flags" : undefined} className={styles.flags} aria-label="Details to confirm">
-          {section.claims.map((cl) => (
-            <span key={cl.id} className={styles.flag}>
-              <img src="/sites/alert-warning-18.svg" alt="" width={18} height={18} />
-              <span>{CLAIM_LABEL[cl.claimType] ?? cl.claimType}: “{cl.detectedText}” needs your confirmation</span>
-              {selected && (
-                <span className={styles.flagActions}>
-                  <button onClick={() => void confirmClaim(cl)} aria-label={`Confirm ${cl.detectedText} is correct`}>Confirm</button>
-                  <button onClick={() => setMode("edit")} aria-label={`Change ${cl.detectedText}`}>Change</button>
-                </span>
-              )}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {selected && mode === "rework" && (
-        <ReworkPanel busy={busy} onCancel={() => setMode("view")} onSubmit={(i) => void requestRework(i)} />
-      )}
-
-      {waiting && (
-        <div className={styles.suggestion} role="status" aria-live="polite">
-          <div className={styles.pending}><span className={styles.spinner} aria-hidden /> AI is writing a suggestion. Nothing changes until you apply it.</div>
-        </div>
-      )}
-      {suggestion?.proposedJson && suggestion.state === "pending" && !waiting && (
-        <div className={styles.suggestion} aria-label="AI suggestion">
-          <p className={styles.suggestionLabel}><img src="/icons/sparkles.svg" alt="" width={16} height={16} /> Suggestion · “{suggestion.instruction}”</p>
-          <SectionView content={suggestion.proposedJson} kind={section.kind} compact />
-          <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
-            <Button variant="secondary" onClick={() => void decide(false)} disabled={busy}>Dismiss</Button>
-            <Button onClick={() => void decide(true)} disabled={busy}>{busy ? "Applying…" : "Apply suggestion"}</Button>
-          </div>
-        </div>
-      )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
-    </section>
-  );
-}
-
-function SectionView({ content: c, kind, compact }: { content: SectionContent; kind: string; compact?: boolean }) {
-  const Heading = kind === "hero" && !compact ? "h1" : "h2";
-  return (
-    <div className={styles.sectionView} data-compact={compact || undefined}>
-      {c.heading && <Heading className={kind === "hero" ? styles.heroHeading : styles.heading}>{c.heading}</Heading>}
-      {c.body && <p className={styles.bodyText}>{c.body}</p>}
-      {c.items && c.items.length > 0 && (
-        <ul className={styles.items}>
-          {c.items.map((it, i) => (
-            <li key={i}>
-              <div><strong>{it.title}</strong>{it.detail && <span className="muted"> · {it.detail}</span>}</div>
-              {it.price && <span className={styles.price}>{it.price}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {c.cta?.label && <span className={styles.ctaPreview}>{c.cta.label}</span>}
-      {!c.heading && !c.body && !c.items?.length && !c.cta && <p className="muted">Empty section. Choose Edit to add text.</p>}
-    </div>
-  );
-}
-
-function SectionForm({ content, busy, onSave, onCancel }: { content: SectionContent; busy: boolean; onSave: (c: SectionContent) => void; onCancel: () => void }) {
-  const [v, setV] = useState<SectionContent>(content);
-  const setItem = (i: number, k: "title" | "detail" | "price", val: string) =>
-    setV((s) => ({ ...s, items: (s.items ?? []).map((it, j) => (j === i ? { ...it, [k]: val } : it)) }));
-  return (
-    <form className={styles.form} onSubmit={(e) => { e.preventDefault(); onSave(v); }}>
-      <label className={styles.formField}>
-        <span>Heading</span>
-        <input className={styles.input} value={v.heading ?? ""} onChange={(e) => setV({ ...v, heading: e.target.value })} autoFocus />
-      </label>
-      <label className={styles.formField}>
-        <span>Text</span>
-        <textarea className={styles.textarea} rows={4} value={v.body ?? ""} onChange={(e) => setV({ ...v, body: e.target.value })} />
-      </label>
-      {v.items && v.items.length > 0 && (
-        <fieldset className={styles.itemsEdit}>
-          <legend>Items</legend>
-          {v.items.map((it, i) => (
-            <div key={i} className={styles.itemRow}>
-              <input className={styles.input} aria-label={`Item ${i + 1} name`} value={it.title} onChange={(e) => setItem(i, "title", e.target.value)} />
-              <input className={styles.input} aria-label={`Item ${i + 1} detail`} placeholder="Detail" value={it.detail ?? ""} onChange={(e) => setItem(i, "detail", e.target.value)} />
-              <input className={styles.input} aria-label={`Item ${i + 1} price`} placeholder="Price" value={it.price ?? ""} onChange={(e) => setItem(i, "price", e.target.value)} />
-            </div>
-          ))}
-        </fieldset>
-      )}
-      {v.cta && (
-        <label className={styles.formField}>
-          <span>Button text</span>
-          <input className={styles.input} value={v.cta.label} onChange={(e) => setV({ ...v, cta: { ...v.cta!, label: e.target.value } })} />
-        </label>
-      )}
-      <p className={styles.hint}>Text you type counts as confirmed by you, so flags on changed details are cleared.</p>
-      <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
-        <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save section"}</Button>
-      </div>
-    </form>
-  );
-}
-
-function ReworkPanel({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (instruction: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState("");
-  return (
-    <form className={styles.rework} onSubmit={(e) => { e.preventDefault(); onSubmit(text.trim() || QUICK_INSTRUCTIONS[0]!); }}>
-      <p className={styles.smallLabel}>How should AI rework this section?</p>
-      <div className={styles.quick}>
-        {QUICK_INSTRUCTIONS.map((q) => (
-          <button key={q} type="button" className="chip" aria-pressed={text === q} onClick={() => setText(q)}>{q}</button>
-        ))}
-      </div>
-      <label className={styles.srOnly} htmlFor="rework-instruction">Your own instruction</label>
-      <input id="rework-instruction" className={styles.input} placeholder="Or describe the change, e.g. mention we deliver on Sundays" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
-        <Button type="button" variant="plain" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" disabled={busy}>{busy ? "Asking…" : "Get suggestion"}</Button>
-      </div>
-    </form>
   );
 }

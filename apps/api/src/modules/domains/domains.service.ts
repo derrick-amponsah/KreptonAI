@@ -4,6 +4,18 @@ import { withTenant } from "@krepton/db";
 import { Blocked, Conflict } from "@krepton/shared";
 import { QueueService } from "../../common/queue.service";
 import type { RequestContext } from "../../common/request-context";
+import { env } from "../../config/env";
+
+type Rec = { type: "TXT" | "CNAME"; name: string; value: string };
+
+/** DNS records the owner must add: the ownership TXT, plus a CNAME for www hostnames. */
+function dnsRecords(hostname: string, token: string, subdomain?: string): Rec[] {
+  const recs: Rec[] = [{ type: "TXT", name: `_krepton-verify.${hostname}`, value: token }];
+  if (hostname.startsWith("www.") && subdomain) recs.push({ type: "CNAME", name: "www", value: `${subdomain}.${env.HOSTED_DOMAIN}` });
+  return recs;
+}
+
+const uiState = (s: string): "pending" | "active" | "failed" => (s === "active" ? "active" : s === "failed" ? "failed" : "pending");
 
 const HOST = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}$/;
 
@@ -20,7 +32,7 @@ export class DomainsService {
       try {
         const d = await tx.domain.create({ data: { workspaceId: ctx.workspaceId, projectId, hostname: host, verificationToken: token } });
         await this.queues.add("domains", "verify", { domainId: d.id }, `verify:${d.id}`);
-        return { domain: d, instructions: { type: "TXT", name: `_krepton.${host}`, value: token }, note: "Your hosted address keeps working while you set this up." };
+        return { domain: d, instructions: { type: "TXT", name: `_krepton-verify.${host}`, value: token }, dnsRecords: dnsRecords(host, token, (await tx.siteAddress.findUnique({ where: { projectId } }))?.subdomain), note: "Your hosted address keeps working while you set this up." };
       } catch {
         throw new Conflict("That domain is already connected to a site.");
       }
@@ -28,7 +40,10 @@ export class DomainsService {
   }
 
   list(ctx: RequestContext, projectId: string) {
-    return withTenant(ctx, (tx) => tx.domain.findMany({ where: { projectId } }));
+    return withTenant(ctx, async (tx) => {
+      const [domains, addr] = await Promise.all([tx.domain.findMany({ where: { projectId } }), tx.siteAddress.findUnique({ where: { projectId } })]);
+      return domains.map((d) => ({ ...d, state: uiState(d.state), dnsRecords: dnsRecords(d.hostname, d.verificationToken, addr?.subdomain) }));
+    });
   }
 
   async recheck(ctx: RequestContext, domainId: string) {

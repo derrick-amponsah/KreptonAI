@@ -22,6 +22,7 @@ export class PublicStoreService {
       systemDb.contactLink.findFirst({ where: { projectId: addr.projectId, kind: "whatsapp", verifiedAt: { not: null } } }),
     ]);
 
+    const variants = await systemDb.productVariant.findMany({ where: { productId: { in: products.map((p) => p.id) } }, orderBy: { position: "asc" } });
     const images = await systemDb.asset.findMany({ where: { id: { in: products.flatMap((p) => (p.imageAssetId ? [p.imageAssetId] : [])) } } });
     const imageFor = async (assetId: string | null) => {
       const a = assetId ? images.find((x) => x.id === assetId) : undefined;
@@ -59,6 +60,7 @@ export class PublicStoreService {
           available: p.availability === "available" && (p.stock === null || p.stock > 0),
           stock: p.stock,
           image: await imageFor(p.imageAssetId),
+          variants: variants.filter((v) => v.productId === p.id).map((v) => ({ id: v.id, optionName: v.optionName, name: v.name, stock: v.stock, priceDeltaMinor: v.priceDeltaMinor.toString() })),
         })),
       ),
     };

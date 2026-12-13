@@ -5,10 +5,10 @@ import { systemDb } from "@krepton/db";
 const mail = nodemailer.createTransport(process.env.SMTP_URL ?? "smtp://localhost:1025");
 
 /** Account emails, and enquiry and paid-order alerts to the business (ENQ-03). */
-export async function notificationJob(job: Job<{ enquiryId?: string; orderId?: string; workspaceId?: string; to?: string; subject?: string; text?: string }>) {
+export async function notificationJob(job: Job<{ enquiryId?: string; orderId?: string; workspaceId?: string; to?: string; subject?: string; text?: string; replyTo?: string }>) {
   // Account emails from the API: verification and password reset links (AUTH).
   if (job.name === "notify.email" && job.data.to && job.data.subject && job.data.text) {
-    await mail.sendMail({ from: process.env.EMAIL_FROM, to: job.data.to, subject: job.data.subject, text: job.data.text });
+    await mail.sendMail({ from: process.env.EMAIL_FROM, to: job.data.to, subject: job.data.subject, text: job.data.text, ...(job.data.replyTo ? { replyTo: job.data.replyTo } : {}) });
   }
   if (job.name === "notify.enquiry" && job.data.enquiryId) {
     const e = await systemDb.enquiry.findUniqueOrThrow({ where: { id: job.data.enquiryId }, include: { form: true, project: true } });

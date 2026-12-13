@@ -43,7 +43,7 @@ export function AppShell({ active, children, width = 1000 }: { active?: NavLabel
 }
 
 function Frame({ active, width, children }: { active?: NavLabel; width: number; children: ReactNode }) {
-  const { setup, unreadEnquiries, loading, user, project } = useWorkspace();
+  const { setup, unreadEnquiries, toShip, loading, user, project } = useWorkspace();
   const done = setup.filter((s) => s.done).length;
   const [resent, setResent] = useState<string>();
   const [collapsed, toggleSidebar] = useCollapsed();
@@ -64,8 +64,8 @@ function Frame({ active, width, children }: { active?: NavLabel; width: number; 
         </div>
       )}
       <div className="shell-body" style={{ display: "flex", flex: 1, minHeight: 0 }}>
-        <Sidebar active={active} setup={{ done, total: setup.length }} inboxCount={unreadEnquiries} collapsed={collapsed} onToggle={toggleSidebar}
-          site={project ? { name: project.name, status: project.status, type: project.type } : null} />
+        <Sidebar active={active} setup={{ done, total: setup.length }} inboxCount={unreadEnquiries} toShip={toShip} collapsed={collapsed} onToggle={toggleSidebar}
+          site={project ? { id: project.id, name: project.name, status: project.status, type: project.type } : null} />
         <main id="main" tabIndex={-1} style={{ flex: 1, minWidth: 0, padding: "28px 32px 48px", outline: "none" }} aria-busy={loading}>
           <div className="stack" style={{ maxWidth: width, margin: "0 auto" }}>
       {user && !user.emailVerified && (

@@ -9,3 +9,9 @@ export const EnquirySchema = z.object({
   dedupeKey: z.string().uuid().optional(), // set by the edge buffer so a replay is stored once
 });
 export type EnquiryInput = z.infer<typeof EnquirySchema>;
+
+export const ReplySchema = z.object({
+  body: z.string().trim().min(1, "Write a message").max(4000),
+  channel: z.enum(["email", "whatsapp", "note"]),
+});
+export type ReplyInput = z.infer<typeof ReplySchema>;

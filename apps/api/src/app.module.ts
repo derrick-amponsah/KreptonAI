@@ -19,6 +19,10 @@ import { CheckoutModule } from "./modules/checkout/checkout.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { AuditModule } from "./modules/audit/audit.module";
+import { CustomersModule } from "./modules/customers/customers.module";
+import { DiscountsModule } from "./modules/discounts/discounts.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
+import { CollectionsModule } from "./modules/collections/collections.module";
 import { CommonModule } from "./common/common.module";
 
 @Module({
@@ -26,6 +30,7 @@ import { CommonModule } from "./common/common.module";
     CommonModule, IdentityModule, WorkspacesModule, ProjectsModule, RolesModule, BriefsModule, ContentModule,
     AssetsModule, AiModule, ClaimsModule, PreviewModule, PublishingModule, DomainsModule, EnquiriesModule,
     ContactModule, CatalogModule, CheckoutModule, PaymentsModule, OrdersModule, AuditModule,
+    CustomersModule, DiscountsModule, AnalyticsModule, CollectionsModule,
   ],
   controllers: [HealthController],
 })

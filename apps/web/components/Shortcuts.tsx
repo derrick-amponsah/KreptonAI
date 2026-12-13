@@ -9,10 +9,13 @@ export const openShortcuts = () => window.dispatchEvent(new Event(SHORTCUTS_EVEN
 /** "g" then a letter jumps to a screen, like most web apps. */
 export const GO_TO: { key: string; href: string; label: string }[] = [
   { key: "h", href: "/", label: "Home" },
-  { key: "s", href: "/sites", label: "Sites" },
-  { key: "i", href: "/inbox", label: "Inbox" },
-  { key: "p", href: "/products", label: "Products" },
   { key: "o", href: "/orders", label: "Orders" },
+  { key: "p", href: "/products", label: "Products" },
+  { key: "c", href: "/customers", label: "Customers" },
+  { key: "m", href: "/messages", label: "Messages" },
+  { key: "i", href: "/messages", label: "Messages (inbox)" },
+  { key: "a", href: "/analytics", label: "Analytics" },
+  { key: "s", href: "/sites", label: "Sites" },
   { key: "t", href: "/team", label: "Team" },
   { key: ",", href: "/settings", label: "Settings" },
 ];

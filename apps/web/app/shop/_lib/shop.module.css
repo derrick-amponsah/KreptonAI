@@ -145,3 +145,12 @@ main.page {
 .skelRow { height: 96px; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .linkBtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* Variant picker */
+.variants { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.variantChip { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text); font: 500 13px/18px Inter, sans-serif; cursor: pointer; }
+.variantChip:hover:not(:disabled) { background: var(--bg-canvas); }
+.variantChip[aria-checked="true"] { border-color: var(--brand); background: var(--brand-subtle); color: var(--text-link); box-shadow: 0 0 0 1px var(--brand) inset; }
+.variantChip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.variantChip:disabled { color: var(--text-secondary); border-style: dashed; cursor: not-allowed; }
+.needChoice { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--critical-text); }

@@ -8,11 +8,15 @@ import { openShortcuts } from "@/components/Shortcuts";
 import { ThemePicker } from "@/components/ThemePicker";
 import { api } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import s from "./settings.module.css";
+
+const TABS = [["profile", "Profile"], ["email", "Email"], ["password", "Password"], ["sessions", "Sessions"], ["appearance", "Appearance"], ["workspace", "Workspace"]] as const;
+type TabId = (typeof TABS)[number][0];
 
 /** Settings (sidebar "Settings"): profile, password, email confirmation, signed-in devices, workspace. Not a Figma frame; built in the same style. */
 export default function SettingsPage() {
   return (
-    <AppShell active="Settings" width={760}>
+    <AppShell active="Settings" width={1000}>
       <SettingsContent />
     </AppShell>
   );
@@ -33,8 +37,8 @@ function when(iso: string) {
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="card stack" style={{ gap: 16 }} aria-label={title}>
-      <div><h3>{title}</h3>{description && <p className="muted" style={{ marginTop: 4 }}>{description}</p>}</div>
+    <section className="card stack" style={{ gap: 18 }} aria-label={title}>
+      <div className={s.panelHead}><h2>{title}</h2>{description && <p className="muted">{description}</p>}</div>
       {children}
     </section>
   );
@@ -48,6 +52,7 @@ function SettingsContent() {
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [sessionsError, setSessionsError] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  const [tab, setTab] = useState<TabId>("profile");
 
   const loadSessions = () => api<SessionRow[]>("/auth/sessions").then(setSessions).catch((e) => setSessionsError((e as Error).message));
   useEffect(() => { void loadSessions(); }, []);
@@ -84,25 +89,34 @@ function SettingsContent() {
   if (loading && !user) return <div className="skeleton" style={{ height: 320 }} aria-label="Loading settings" />;
 
   const phoneLocal = user?.phone?.replace(/^\+233\s*/, "0") ?? "";
+  const show = (id: TabId) => tab === id;
   return (
     <>
-      <div><p className="eyebrow">Settings</p><h1>Account and workspace</h1></div>
+      <header className={s.head}><p className="eyebrow">Settings</p><h1>Account and workspace</h1><p className="muted">Your details, security and how Krepton looks for you.</p></header>
 
-      <Section title="Your profile" description="Your name appears on audit history and to people you invite.">
+      <div className={s.layout}>
+        <nav className={s.nav} aria-label="Settings sections">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" className={s.navBtn} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </nav>
+        <div className={s.panel}>
+
+      {show("profile") && <Section title="Your profile" description="Your name appears on audit history and to people you invite.">
         <form onSubmit={saveProfile} className="stack" style={{ gap: 14 }} key={user?.id}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+          <div className={s.two}>
             <Field label="First name" name="firstName" defaultValue={user?.firstName} required autoComplete="given-name" />
             <Field label="Last name" name="lastName" defaultValue={user?.lastName} required autoComplete="family-name" />
           </div>
           <Field label="Phone number (Ghana, +233)" name="phone" type="tel" defaultValue={phoneLocal} placeholder="024 555 0123" autoComplete="tel-national" helper="Optional. Used for account alerts." />
           <div className="row">
             <Button type="submit" disabled={busy === "profile"}>{busy === "profile" ? "Saving…" : "Save profile"}</Button>
-            {profileMsg && <span role="status" style={{ color: profileMsg.ok ? "var(--success-text)" : "var(--critical-text)", fontWeight: 500 }}>{profileMsg.text}</span>}
+            {profileMsg && <span role="status" className={profileMsg.ok ? s.msgOk : s.msgBad}>{profileMsg.text}</span>}
           </div>
         </form>
-      </Section>
+      </Section>}
 
-      <Section title="Email" description="We send enquiries, order alerts and password resets here.">
+      {show("email") && <Section title="Email" description="We send enquiries, order alerts and password resets here.">
         <div className="row" style={{ flexWrap: "wrap" }}>
           <strong style={{ fontWeight: 500 }}>{user?.email}</strong>
           <Badge tone={user?.emailVerified ? "success" : "warning"}>{user?.emailVerified ? "Confirmed" : "Not confirmed"}</Badge>
@@ -114,35 +128,35 @@ function SettingsContent() {
           )}
         </div>
         {verifyMsg && <p role="status" className="muted">{verifyMsg}</p>}
-      </Section>
+      </Section>}
 
-      <Section title="Password" description="Use at least 10 characters. Changing it signs you out everywhere else.">
+      {show("password") && <Section title="Password" description="Use at least 10 characters. Changing it signs you out everywhere else.">
         <form onSubmit={changePassword} className="stack" style={{ gap: 14 }}>
           <Field label="Current password" name="currentPassword" type="password" required autoComplete="current-password" />
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+          <div className={s.two}>
             <Field label="New password" name="newPassword" type="password" minLength={10} required autoComplete="new-password" />
             <Field label="Confirm new password" name="confirm" type="password" minLength={10} required autoComplete="new-password" />
           </div>
           <div className="row">
             <Button type="submit" disabled={busy === "password"}>{busy === "password" ? "Changing…" : "Change password"}</Button>
-            {pwMsg && <span role="status" style={{ color: pwMsg.ok ? "var(--success-text)" : "var(--critical-text)", fontWeight: 500 }}>{pwMsg.text}</span>}
+            {pwMsg && <span role="status" className={pwMsg.ok ? s.msgOk : s.msgBad}>{pwMsg.text}</span>}
           </div>
         </form>
-      </Section>
+      </Section>}
 
-      <Section title="Where you’re signed in" description="Sign out of browsers you don’t recognise.">
+      {show("sessions") && <Section title="Where you’re signed in" description="Sign out of browsers you don’t recognise.">
         {sessionsError && <p role="alert" style={{ color: "var(--critical-text)" }}>{sessionsError}</p>}
         {!sessions && !sessionsError && <div className="skeleton" style={{ height: 88 }} />}
         {sessions && (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-            {sessions.map((s) => (
-              <li key={s.id} className="row" style={{ padding: "10px 12px", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", flexWrap: "wrap" }}>
+          <ul className={s.sessions}>
+            {sessions.map((x) => (
+              <li key={x.id} className={s.session}>
                 <div>
-                  <strong style={{ fontWeight: 500 }}>{describeDevice(s.userAgent)}</strong>
-                  <div className="muted" style={{ fontSize: 12 }}>Signed in {when(s.createdAt)} · last active {when(s.lastSeenAt)}{s.rememberMe ? " · kept signed in" : ""}</div>
+                  <strong style={{ fontWeight: 500 }}>{describeDevice(x.userAgent)}</strong>
+                  <div className={s.small}>Signed in {when(x.createdAt)} · last active {when(x.lastSeenAt)}{x.rememberMe ? " · kept signed in" : ""}</div>
                 </div>
                 <div className="spacer" />
-                {s.current && <Badge tone="info">This browser</Badge>}
+                {x.current && <Badge tone="info">This browser</Badge>}
               </li>
             ))}
           </ul>
@@ -157,23 +171,25 @@ function SettingsContent() {
             }}>Sign out of all other browsers</Button>
           </div>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Appearance" description="Choose light or dark, or follow your device’s setting. This is saved in this browser.">
+      {show("appearance") && <Section title="Appearance" description="Choose light or dark, or follow your device’s setting. This is saved in this browser.">
         <ThemePicker />
         <p className="muted">
           Tip: press <kbd>Shift</kbd> <kbd>D</kbd> for dark, <kbd>Shift</kbd> <kbd>L</kbd> for light, or{" "}
-          <button type="button" className="menu-item" style={{ display: "inline", width: "auto", padding: 0, color: "var(--text-link)", textDecoration: "underline" }} onClick={openShortcuts}>see all keyboard shortcuts</button>.
+          <button type="button" className={s.inlineLink} onClick={openShortcuts}>see all keyboard shortcuts</button>.
         </p>
-      </Section>
+      </Section>}
 
-      <Section title="Workspace" description="The business or agency account your sites belong to.">
+      {show("workspace") && <Section title="Workspace" description="The business or agency account your sites belong to.">
         <div className="row" style={{ flexWrap: "wrap" }}>
           <strong style={{ fontWeight: 500 }}>{workspace?.name}</strong>
           <Badge tone="neutral">{workspace?.role === "owner" ? "You’re the owner" : "Member"}</Badge>
         </div>
         <p className="muted">Invite people and give them roles on each site from <a href="/team">Team</a>.</p>
-      </Section>
+      </Section>}
+        </div>
+      </div>
     </>
   );
 }

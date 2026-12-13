@@ -7,13 +7,16 @@ import { Requires } from "../../common/requires.decorator";
 import { SessionGuard } from "../../common/session.guard";
 import { ZodPipe } from "../../common/zod.pipe";
 import { PagesService } from "./pages.service";
+import { SectionsService } from "./sections.service";
 
+const AddSectionSchema = z.object({ kind: z.string().min(1), position: z.number().int().min(0).optional() });
+const ReorderSchema = z.object({ pageIds: z.array(z.string().uuid()) });
 const AddSchema = z.object({ title: z.string().min(1), slug: z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes") });
 
 @Controller("projects/:projectId/pages")
 @UseGuards(SessionGuard, ProjectAccessGuard)
 export class PagesController {
-  constructor(private readonly svc: PagesService) {}
+  constructor(private readonly svc: PagesService, private readonly sections: SectionsService) {}
 
   @Get()
   @Requires("project.view")
@@ -25,6 +28,18 @@ export class PagesController {
   @Requires("project.edit")
   add(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body(new ZodPipe(AddSchema)) body: z.infer<typeof AddSchema>) {
     return this.svc.add(ctx, projectId, body);
+  }
+
+  @Post("reorder")
+  @Requires("project.edit")
+  reorder(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body(new ZodPipe(ReorderSchema)) body: z.infer<typeof ReorderSchema>) {
+    return this.svc.reorder(ctx, projectId, body.pageIds);
+  }
+
+  @Post(":pageId/sections")
+  @Requires("project.edit")
+  addSection(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Param("pageId") pageId: string, @Body(new ZodPipe(AddSectionSchema)) body: z.infer<typeof AddSectionSchema>) {
+    return this.sections.add(ctx, projectId, pageId, body);
   }
 
   @Patch(":pageId")

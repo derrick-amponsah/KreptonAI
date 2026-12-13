@@ -6,6 +6,7 @@
 .crumbs img { display: block; }
 
 .header { display: flex; flex-direction: column; gap: 4px; }
+.header h1 { margin: 0; }
 
 .stepper { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stepItem { display: flex; align-items: center; gap: 8px; }
@@ -13,13 +14,13 @@
 .stepBtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .stepBtn:disabled { cursor: default; }
 .stepBtn.reached { color: var(--text); }
-.dot { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+.dot { width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; line-height: 16px; }
 .reached .dot { background: var(--brand); color: var(--on-brand); }
 .line { width: 40px; height: 2px; background: var(--border); flex: none; }
 .lineOn { background: var(--brand); }
 
 .layout { display: flex; gap: 20px; align-items: flex-start; }
-.form { flex: 1; min-width: 0; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.form { flex: 1; min-width: 0; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 28px; display: flex; flex-direction: column; gap: 22px; }
 .formTitle { font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .formTitle:focus { outline: none; }
 
@@ -33,7 +34,7 @@
 
 .note { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); }
 
-.why { flex: none; width: 320px; background: var(--brand-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.why { flex: none; width: 320px; background: var(--brand-subtle); border: 1px solid var(--brand-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .whyHead { display: flex; align-items: center; gap: 8px; }
 .whyTitle { font-size: 15px; line-height: 22px; font-weight: 600; margin: 0; }
 .whyBody { color: var(--text-secondary); }

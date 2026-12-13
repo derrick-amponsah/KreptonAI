@@ -1,5 +1,5 @@
 .top { display: flex; align-items: center; gap: 8px; }
-.count { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); }
+.count { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-link); }
 .close { margin-left: auto; width: 28px; height: 28px; margin-right: -5px; display: grid; place-items: center; border: 0; background: transparent; border-radius: var(--radius-md); cursor: pointer; }
 .close:hover { background: var(--bg-canvas); }
 .close:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -13,7 +13,7 @@
 .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .option { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-surface); cursor: pointer; transition: border-color .15s, background .15s; }
 .option:hover { border-color: var(--border-strong); }
-.option.selected { border: 2px solid var(--brand); background: var(--brand-subtle); padding: 15px; }
+.option.selected { border: 2px solid var(--brand); background: var(--brand-subtle); padding: 15px; box-shadow: var(--shadow-card); }
 .option:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 .radio { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .optionHead { display: flex; align-items: center; min-height: 24px; }
@@ -41,6 +41,6 @@
 }
 
 .scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); overflow-y: auto; display: flex; padding: 16px; }
-.dialog { margin: auto; width: 680px; max-width: 100%; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); padding: 28px 32px 24px; display: flex; flex-direction: column; gap: 20px; }
+.dialog { margin: auto; width: 680px; max-width: 100%; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); padding: 32px 36px 28px; display: flex; flex-direction: column; gap: 22px; border-top: 4px solid var(--accent); }
 .dialog:focus { outline: none; }
 @media (max-width: 640px) { .dialog { padding: 20px 16px 16px; } }

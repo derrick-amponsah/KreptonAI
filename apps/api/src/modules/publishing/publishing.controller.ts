@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { Ctx } from "../../common/ctx.decorator";
 import { ProjectAccessGuard } from "../../common/project-access.guard";
 import type { RequestContext } from "../../common/request-context";
@@ -15,6 +15,18 @@ export class PublishingController {
   @Requires("site.publish")
   address(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: { subdomain: string }) {
     return this.svc.claimAddress(ctx, projectId, body.subdomain.toLowerCase());
+  }
+
+  @Get("address-available")
+  @Requires("project.view")
+  addressAvailable(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Query("subdomain") subdomain: string) {
+    return this.svc.addressAvailable(ctx, projectId, subdomain);
+  }
+
+  @Post("restore")
+  @Requires("site.publish")
+  restore(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body() body: { releaseId: string }) {
+    return this.svc.restore(ctx, projectId, body.releaseId);
   }
 
   @Post()

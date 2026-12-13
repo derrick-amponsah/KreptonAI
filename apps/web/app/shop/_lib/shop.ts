@@ -2,6 +2,15 @@
 // identified by its hosted subdomain, sent to the API as x-site-host like the edge does.
 import { api } from "@/lib/api";
 
+/** CONTRACT: product.extra. Absent until the store response carries variants. */
+export interface StoreVariant {
+  id: string;
+  optionName: string;
+  name: string;
+  stock?: number | null;
+  priceDeltaMinor?: string | number | null;
+}
+
 export interface StoreProduct {
   id: string;
   name: string;
@@ -11,6 +20,7 @@ export interface StoreProduct {
   available: boolean;
   stock: number | null;
   image: { url: string; alt: string } | null;
+  variants?: StoreVariant[];
 }
 
 export interface Store {
@@ -55,10 +65,10 @@ const siteHeaders = (site: string) => ({ "x-site-host": site });
 
 export const getStore = (site: string) => api<Store>(`/public/sites/${encodeURIComponent(site)}/store`);
 
-export type BasketItems = { productId: string; quantity: number }[];
+export type BasketItems = { productId: string; quantity: number; variantId?: string }[];
 
 export const quote = (site: string, items: BasketItems) =>
-  api<{ totals: Totals; items: { productId: string; name: string; quantity: number; unitPriceMinor: string }[] }>("/public/checkout/quote", {
+  api<{ totals: Totals; items: { productId: string; variantId?: string; variantName?: string; name: string; quantity: number; unitPriceMinor: string }[] }>("/public/checkout/quote", {
     method: "POST", headers: siteHeaders(site), body: JSON.stringify({ items }),
   });
 
@@ -72,7 +82,16 @@ export const getOrder = (orderId: string) => api<OrderSummary>(`/public/checkout
 
 /* ---------- Basket: localStorage, one per site ---------- */
 
-export type Basket = Record<string, number>; // productId -> quantity
+export type Basket = Record<string, number>; // line key -> quantity. The key is the productId, or productId|variantId for a variant.
+export const lineKey = (productId: string, variantId?: string | null) => (variantId ? `${productId}|${variantId}` : productId);
+export function splitKey(key: string): { productId: string; variantId?: string } {
+  const [productId, variantId] = key.split("|");
+  return variantId ? { productId: productId!, variantId } : { productId: productId! };
+}
+export const hasVariants = (p: StoreProduct) => !!p.variants && p.variants.length > 0;
+export const variantPrice = (p: StoreProduct, v?: StoreVariant | null) => (BigInt(p.priceMinor) + BigInt(v?.priceDeltaMinor ?? 0)).toString();
+/** Units a shopper can still add for this product or variant (99 at most). */
+export const maxFor = (p: StoreProduct, v?: StoreVariant | null) => Math.min(99, typeof v?.stock === "number" ? v.stock : p.stock ?? 99);
 const basketKey = (site: string) => `krepton.basket.${site}`;
 
 export function readBasket(site: string): Basket {
@@ -95,14 +114,14 @@ export function writeBasket(site: string, b: Basket) {
 }
 
 export const basketItems = (b: Basket): BasketItems =>
-  Object.entries(b).filter(([, q]) => q > 0).sort(([a], [c]) => a.localeCompare(c)).map(([productId, quantity]) => ({ productId, quantity }));
+  Object.entries(b).filter(([, q]) => q > 0).sort(([a], [c]) => a.localeCompare(c)).map(([key, quantity]) => ({ ...splitKey(key), quantity }));
 
 /**
  * One checkoutId per site + basket contents: refreshes and double taps return the same order
  * (SHP-07), while a changed basket gets a new order.
  */
 export function checkoutIdFor(site: string, items: BasketItems) {
-  const key = `krepton.checkout.${site}.${items.map((i) => `${i.productId}x${i.quantity}`).join(",")}`;
+  const key = `krepton.checkout.${site}.${items.map((i) => `${i.productId}${i.variantId ? `|${i.variantId}` : ""}x${i.quantity}`).join(",")}`;
   try {
     const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
     sessionStorage.setItem(key, id);

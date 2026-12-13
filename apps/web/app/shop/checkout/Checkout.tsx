@@ -14,6 +14,7 @@ import {
   type NetworkId, type Store, type Totals,
 } from "../_lib/shop";
 import s from "../_lib/shop.module.css";
+import { track } from "../_lib/track";
 
 type Quote = Awaited<ReturnType<typeof quote>>;
 const SHOPPER_KEY = "krepton.shopper";
@@ -34,6 +35,8 @@ export function Checkout({ site }: { site: string }) {
   const [errors, setErrors] = useState<{ name?: string; phone?: string; form?: string }>({});
   const [paying, setPaying] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => { track("checkout_start", site); }, [site]);
 
   useEffect(() => {
     try {
@@ -150,6 +153,12 @@ export function Checkout({ site }: { site: string }) {
   }
 
   const t: Totals = q.totals;
+  // CONTRACT: product.extra. Name the chosen variant on each line, from the quote or from the shop's own list.
+  const variantLabel = (i: Quote["items"][number]) => {
+    if (i.variantName) return i.variantName;
+    const vid = i.variantId ?? basketItems(readBasket(site)).find((b) => b.productId === i.productId && b.variantId)?.variantId;
+    return store?.products.find((p) => p.id === i.productId)?.variants?.find((v) => v.id === vid)?.name ?? null;
+  };
   const total = formatMinor(t.total.amountMinor, t.currency);
   return (
     <Frame>
@@ -163,8 +172,8 @@ export function Checkout({ site }: { site: string }) {
             </div>
             <div className={s.summary}>
               {q.items.map((i) => (
-                <div key={i.productId} className={s.line}>
-                  <span className={s.grow}><span className={s.qty}>{i.quantity}×</span>{i.name}</span>
+                <div key={`${i.productId}|${i.variantId ?? ""}`} className={s.line}>
+                  <span className={s.grow}><span className={s.qty}>{i.quantity}×</span>{i.name}{variantLabel(i) && <span className={s.lineMuted}> · {variantLabel(i)}</span>}</span>
                   <span>{formatMinor(BigInt(i.unitPriceMinor) * BigInt(i.quantity), t.currency)}</span>
                 </div>
               ))}

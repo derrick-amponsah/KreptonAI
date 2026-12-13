@@ -35,9 +35,9 @@ const WHY = [
   "Tone shapes the words Krepton writes, from the headline to the button labels.",
 ];
 const ACTION_FIELD: Record<MainAction, { key: keyof Contact; label: string; type: string; inputMode?: "tel" | "email"; helper: string } | null> = {
-  whatsapp: { key: "whatsapp", label: "Main WhatsApp number", type: "tel", inputMode: "tel", helper: "Customers tap the button to message you here" },
+  whatsapp: { key: "whatsapp", label: "Main WhatsApp number", type: "tel", inputMode: "tel", helper: "Customers tap the button to message you here. We check this number is a real WhatsApp number before the button appears on your site." },
   call: { key: "phone", label: "Phone number", type: "tel", inputMode: "tel", helper: "Customers tap the button to call you" },
-  enquiry: { key: "email", label: "Email for enquiries", type: "email", inputMode: "email", helper: "New enquiries are sent here and to your Inbox" },
+  enquiry: { key: "email", label: "Email for enquiries", type: "email", inputMode: "email", helper: "New enquiries are sent here and to Messages" },
   buy: null,
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -206,6 +206,7 @@ function BriefContent({ projectId }: { projectId: string }) {
       </nav>
 
       <header className={styles.header}>
+        <p className="eyebrow">Business brief · Step {step + 1} of {STEPS.length}</p>
         <h1>Tell us about your business</h1>
         <p className="muted">Krepton uses only what you write here. It never invents facts about your business.</p>
       </header>
@@ -271,7 +272,7 @@ function BriefContent({ projectId }: { projectId: string }) {
             <>
               <h2 ref={headingRef} tabIndex={-1} className={styles.formTitle}>How can customers reach you?</h2>
               <Field label="WhatsApp number" type="tel" inputMode="tel" autoComplete="tel" value={form.contact.whatsapp}
-                error={err("contact.whatsapp")} helper="Include the country code, for example +233" onChange={(e) => updateContact({ whatsapp: e.target.value })} />
+                error={err("contact.whatsapp")} helper="Include the country code, for example +233. We verify this number with WhatsApp before the button appears on your site." onChange={(e) => updateContact({ whatsapp: e.target.value })} />
               <Field label="Phone number" type="tel" inputMode="tel" autoComplete="tel" value={form.contact.phone}
                 error={err("contact.phone")} helper="For the “Call us” button and your contact page" onChange={(e) => updateContact({ phone: e.target.value })} />
               <Field label="Email" type="email" inputMode="email" autoComplete="email" value={form.contact.email}

@@ -7,8 +7,9 @@ import { ApiError } from "@/lib/api";
 import { formatMinor } from "@/lib/format";
 import { Frame } from "../_lib/Frame";
 import { IconBag, IconChat, IconMinus, IconPlus } from "../_lib/icons";
-import { getStore, readBasket, whatsappHref, writeBasket, type Basket, type Store, type StoreProduct } from "../_lib/shop";
+import { getStore, hasVariants, lineKey, maxFor, readBasket, splitKey, variantPrice, whatsappHref, writeBasket, type Basket, type Store, type StoreProduct, type StoreVariant } from "../_lib/shop";
 import s from "../_lib/shop.module.css";
+import { track } from "../_lib/track";
 
 export function Storefront({ site }: { site: string }) {
   const [store, setStore] = useState<Store>();
@@ -16,6 +17,11 @@ export function Storefront({ site }: { site: string }) {
   const [basket, setBasket] = useState<Basket>({});
   const [announce, setAnnounce] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // Chosen variant per product, and a prompt for products where the shopper tried to add without choosing.
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [needs, setNeeds] = useState<string>();
+
+  useEffect(() => { track("page_view", site); }, [site]);
 
   useEffect(() => {
     setBasket(readBasket(site));
@@ -35,24 +41,40 @@ export function Storefront({ site }: { site: string }) {
         document.title = `${st.businessName} · Order online`;
         // Drop basket lines for products that are gone or sold out.
         const b = readBasket(site);
-        const kept = Object.fromEntries(Object.entries(b).filter(([id]) => st.products.some((p) => p.id === id && p.available)));
+        const kept = Object.fromEntries(Object.entries(b).filter(([key]) => {
+          const { productId, variantId } = splitKey(key);
+          const p = st.products.find((x) => x.id === productId);
+          if (!p || !p.available) return false;
+          if (hasVariants(p)) return !!variantId && !!p.variants!.find((v) => v.id === variantId && v.stock !== 0);
+          return !variantId;
+        }));
         if (Object.keys(kept).length !== Object.keys(b).length) { writeBasket(site, kept); setBasket(kept); }
       })
       .catch((e) => live && setError({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : "Something went wrong." }));
     return () => { live = false; };
   }, [site, attempt]);
 
-  const lines = useMemo(() => (store ? store.products.filter((p) => basket[p.id] > 0).map((p) => ({ p, q: basket[p.id] })) : []), [store, basket]);
+  const lines = useMemo(() => {
+    if (!store) return [];
+    return Object.entries(basket).filter(([, q]) => q > 0).flatMap(([key, q]) => {
+      const { productId, variantId } = splitKey(key);
+      const p = store.products.find((x) => x.id === productId);
+      return p ? [{ p, v: p.variants?.find((x) => x.id === variantId), q }] : [];
+    });
+  }, [store, basket]);
   const count = lines.reduce((n, l) => n + l.q, 0);
-  const subtotal = lines.reduce((sum, l) => sum + BigInt(l.p.priceMinor) * BigInt(l.q), 0n);
+  const subtotal = lines.reduce((sum, l) => sum + BigInt(variantPrice(l.p, l.v)) * BigInt(l.q), 0n);
 
-  function setQty(p: StoreProduct, q: number) {
-    const max = Math.min(99, p.stock ?? 99);
-    const next = { ...basket, [p.id]: Math.max(0, Math.min(max, q)) };
-    if (next[p.id] === 0) delete next[p.id];
+  function setQty(p: StoreProduct, q: number, v?: StoreVariant) {
+    const max = maxFor(p, v);
+    const key = lineKey(p.id, v?.id);
+    const label = v ? `${p.name} (${v.name})` : p.name;
+    if (q > (basket[key] ?? 0)) track("add_to_cart", site, { productId: p.id });
+    const next = { ...basket, [key]: Math.max(0, Math.min(max, q)) };
+    if (next[key] === 0) delete next[key];
     setBasket(next);
     writeBasket(site, next);
-    setAnnounce(next[p.id] ? `${p.name}: ${next[p.id]} in your basket` : `${p.name} removed from your basket`);
+    setAnnounce(next[key] ? `${label}: ${next[key]} in your basket` : `${label} removed from your basket`);
   }
 
   if (error) {
@@ -131,27 +153,48 @@ export function Storefront({ site }: { site: string }) {
           ) : (
             <ul className={s.list}>
               {store.products.map((p) => {
-                const q = basket[p.id] ?? 0;
-                const max = Math.min(99, p.stock ?? 99);
+                const withVariants = hasVariants(p);
+                const v = withVariants ? p.variants!.find((x) => x.id === picked[p.id]) : undefined;
+                const q = basket[lineKey(p.id, v?.id)] ?? 0;
+                const max = maxFor(p, v);
+                const allGone = withVariants && p.variants!.every((x) => x.stock === 0);
+                const sold = !p.available || allGone;
+                const inBasket = withVariants ? Object.entries(basket).filter(([k]) => splitKey(k).productId === p.id) : [];
+                const optionName = withVariants ? (p.variants![0]!.optionName || "option") : "";
                 return (
-                  <li key={p.id} className={s.product} data-added={q > 0}>
+                  <li key={p.id} className={s.product} data-added={q > 0 || inBasket.length > 0}>
                     {p.image
                       ? <img className={s.thumb} src={p.image.url} alt={p.image.alt} width={72} height={72} loading="lazy" />
                       : <div className={s.thumb} aria-hidden>{p.name.trim().charAt(0).toUpperCase()}</div>}
                     <div className={s.productInfo}>
                       <span className={s.productName}>{p.name}</span>
                       {p.description && <span className={s.productDesc}>{p.description}</span>}
+                      {withVariants && !sold && (
+                        <div role="radiogroup" aria-label={`${p.name}: choose a ${optionName.toLowerCase()}`} className={s.variants}>
+                          {p.variants!.map((x) => (
+                            <button key={x.id} type="button" role="radio" aria-checked={picked[p.id] === x.id} className={s.variantChip} disabled={x.stock === 0}
+                              onClick={() => { setPicked((m) => ({ ...m, [p.id]: x.id })); setNeeds(undefined); }}>
+                              {x.name}{x.stock === 0 ? " (sold out)" : ""}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {needs === p.id && !v && <span className={s.needChoice} role="alert">Choose a {optionName.toLowerCase()} first</span>}
+                      {inBasket.length > 0 && (
+                        <span className={s.productDesc}>In your basket: {inBasket.map(([k, n]) => `${p.variants!.find((x) => x.id === splitKey(k).variantId)?.name ?? ""} ×${n}`).join(", ")}</span>
+                      )}
                       <div className={s.productFoot}>
-                        <span className={s.price}>{formatMinor(p.priceMinor, p.currency)}</span>
-                        {!p.available ? (
+                        <span className={s.price}>{formatMinor(variantPrice(p, v), p.currency)}</span>
+                        {sold ? (
                           <Badge tone="neutral">Sold out</Badge>
                         ) : !open ? null : q === 0 ? (
-                          <button type="button" className={s.addBtn} onClick={() => setQty(p, 1)} aria-label={`Add ${p.name}`}>Add</button>
+                          <button type="button" className={s.addBtn} aria-label={`Add ${p.name}`}
+                            onClick={() => { if (withVariants && !v) { setNeeds(p.id); return; } setNeeds(undefined); setQty(p, 1, v); }}>Add</button>
                         ) : (
                           <div className={s.stepper} role="group" aria-label={`${p.name} quantity`}>
-                            <button type="button" onClick={() => setQty(p, q - 1)} aria-label={q === 1 ? `Remove ${p.name}` : `One less ${p.name}`}><IconMinus /></button>
+                            <button type="button" onClick={() => setQty(p, q - 1, v)} aria-label={q === 1 ? `Remove ${p.name}` : `One less ${p.name}`}><IconMinus /></button>
                             <span>{q} added</span>
-                            <button type="button" onClick={() => setQty(p, q + 1)} disabled={q >= max} aria-label={q >= max ? `No more ${p.name} available` : `One more ${p.name}`}><IconPlus /></button>
+                            <button type="button" onClick={() => setQty(p, q + 1, v)} disabled={q >= max} aria-label={q >= max ? `No more ${p.name} available` : `One more ${p.name}`}><IconPlus /></button>
                           </div>
                         )}
                       </div>

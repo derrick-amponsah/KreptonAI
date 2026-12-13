@@ -33,4 +33,6 @@ else
 fi
 # Test accounts for each app flow. Accounts that already exist are skipped.
 pnpm exec tsx scripts/seed-flow.ts
+# Sites, customers, messages, discounts, orders and visits for the dashboard screens. Skipped once seeded.
+pnpm exec tsx scripts/seed-dashboard.ts
 echo "Setup complete."

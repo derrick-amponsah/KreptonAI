@@ -20,10 +20,12 @@ const COMMANDS: Hit[] = [
 
 const PAGES: Hit[] = [
   { label: "Home", detail: "Setup guide", href: "/" },
-  { label: "Sites", detail: "All your sites", href: "/sites" },
-  { label: "Inbox", detail: "Enquiries from your site", href: "/inbox" },
-  { label: "Products", detail: "What you sell", href: "/products" },
   { label: "Orders", detail: "Paid and pending orders", href: "/orders" },
+  { label: "Products", detail: "What you sell", href: "/products" },
+  { label: "Customers", detail: "People who buy and write in", href: "/customers" },
+  { label: "Messages", detail: "Enquiries and replies", href: "/messages" },
+  { label: "Analytics", detail: "Sales and visits", href: "/analytics" },
+  { label: "Sites", detail: "All your sites", href: "/sites" },
   { label: "Team", detail: "People and roles", href: "/team" },
   { label: "Settings", detail: "Account and workspace", href: "/settings" },
   { label: "Help", detail: "Guides and answers", href: "/help" },
@@ -32,12 +34,14 @@ const PAGES: Hit[] = [
 /** Figma component "Top bar": one search for everything, help, notifications and the workspace switcher. */
 export function TopBar() {
   const router = useRouter();
-  const { user, workspace, projects, unreadEnquiries } = useWorkspace();
+  const { user, workspace, projects, project, unreadEnquiries, toShip } = useWorkspace();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const sub = project?.address?.subdomain;
+  const storeHref = project && sub && project.status === "live" ? (project.type === "store" ? `/shop/${sub}` : `https://${sub}.krepton.site`) : null;
 
   // Ctrl K / Cmd K focuses search, as the hint in the design says.
   useEffect(() => {
@@ -51,13 +55,17 @@ export function TopBar() {
   const hits = useMemo(() => {
     const all: Hit[] = [
       ...projects.map((p) => ({ label: p.name, detail: `Site · ${p.status === "live" ? "Live" : "Draft"}`, href: `/sites/${p.id}/editor` })),
+      ...(project ? [
+        { label: "Design & pages", detail: "Edit your site", href: `/sites/${project.id}/editor` },
+        { label: "Domain & publishing", detail: "Address and going live", href: `/sites/${project.id}/domain` },
+      ] : []),
       ...PAGES,
       ...COMMANDS,
     ];
     const needle = q.trim().toLowerCase();
     // With no query, list screens only; commands appear once you type ("dark", "theme", "shortcuts").
     return (needle ? all.filter((h) => `${h.label} ${h.detail}`.toLowerCase().includes(needle)) : all.filter((h) => h.href)).slice(0, 8);
-  }, [q, projects]);
+  }, [q, projects, project]);
 
   function go(h: Hit) {
     setOpen(false); setQ("");
@@ -80,7 +88,7 @@ export function TopBar() {
       <div className="topbar-search" style={{ position: "relative", width: 520, maxWidth: "100%" }}>
         <label style={{ height: 36, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderRadius: "var(--radius-md)", border: "1px solid var(--border)", background: "var(--bg-canvas)" }}>
           <img alt="" src="/icons/search.svg" width={18} height={18} />
-          <input ref={input} value={q} aria-label="Search sites, orders and help" placeholder="Search sites, orders and help"
+          <input ref={input} value={q} aria-label="Search or jump to a screen" placeholder="Search, or jump to a screen"
             role="combobox" aria-expanded={open} aria-controls="search-results" aria-autocomplete="list"
             onChange={(e) => { setQ(e.target.value); setOpen(true); setCursor(0); }}
             onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -107,10 +115,11 @@ export function TopBar() {
       </div>
       <div className="spacer" />
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        {storeHref && <a href={storeHref} target="_blank" rel="noreferrer" className="view-store">View store <span aria-hidden>↗</span></a>}
         <Link href="/help" aria-label="Help" style={{ display: "grid" }}><img alt="" src="/icons/help.svg" width={20} height={20} /></Link>
-        <Link href="/inbox" aria-label={unreadEnquiries ? `Notifications: ${unreadEnquiries} new enquiries` : "Notifications"} style={{ display: "grid", position: "relative" }}>
+        <Link href={toShip && !unreadEnquiries ? "/orders" : "/messages"} aria-label={unreadEnquiries + toShip ? `Notifications: ${unreadEnquiries} new messages, ${toShip} orders to ship` : "Notifications"} style={{ display: "grid", position: "relative" }}>
           <img alt="" src="/icons/bell.svg" width={20} height={20} />
-          {unreadEnquiries > 0 && <span aria-hidden style={{ position: "absolute", top: -2, right: -2, width: 8, height: 8, borderRadius: 4, background: "var(--critical-text)", border: "2px solid var(--bg-surface)" }} />}
+          {unreadEnquiries + toShip > 0 && <span aria-hidden style={{ position: "absolute", top: -2, right: -2, width: 8, height: 8, borderRadius: 4, background: "var(--critical-text)", border: "2px solid var(--bg-surface)" }} />}
         </Link>
         <div style={{ position: "relative" }}>
           <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} onBlur={() => setTimeout(() => setMenu(false), 150)}

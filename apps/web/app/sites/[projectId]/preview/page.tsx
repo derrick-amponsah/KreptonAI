@@ -3,35 +3,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { api } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
+import { ChecksList } from "../../_shared/ChecksPanel";
+import { CopyButton } from "../../_shared/CopyButton";
+import { DeviceToggle, SitePreview, type Device } from "../../_shared/SitePreview";
 import { HOSTED_DOMAIN, suggestSubdomain, type Check, type SitePage } from "../../_shared/site";
+import shared from "../../_shared/ui.module.css";
 import styles from "./preview.module.css";
 
-/** Figma screen 5 "Preview and checks" (KRE-PRE-01, PRE-02/03/05, PUB-02). "Publish site" goes to screen 6. */
+/** Preview and checks: private preview (phone or desktop), reviewer link, pre-publish checks, publish. */
 export default function PreviewPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = use(params);
   return (
-    <AppShell active="Sites" width={1040}>
+    <AppShell active="Design" width={1100}>
       <PreviewContent projectId={projectId} />
     </AppShell>
   );
 }
 
 const SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{1,40}[a-z0-9])$/;
-
-function fixFor(check: Check, projectId: string): { href: string; label: string } | null {
-  switch (check.id) {
-    case "pages": return { href: `/sites/${projectId}/editor`, label: "Generate draft" };
-    case "claims":
-    case "placeholders": return { href: `/sites/${projectId}/editor`, label: "Fix now" };
-    case "main_action": return { href: `/sites/${projectId}/brief`, label: "Fix now" };
-    case "store": return { href: "/settings", label: "Set up" };
-    default: return null;
-  }
-}
+type ReviewLink = { linkId: string; url: string; createdAt: string; expiresInDays: number };
 
 function PreviewContent({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -39,10 +32,27 @@ function PreviewContent({ projectId }: { projectId: string }) {
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [pages, setPages] = useState<SitePage[] | null>(null);
   const [loadError, setLoadError] = useState<string>();
+  const [device, setDevice] = useState<Device>("phone");
   const [subdomain, setSubdomain] = useState("");
   const [addressError, setAddressError] = useState<string>();
   const [publishError, setPublishError] = useState<string>();
   const [publishing, setPublishing] = useState(false);
+  const [links, setLinks] = useState<ReviewLink[]>([]);
+  const [linkError, setLinkError] = useState<string>();
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  const storeKey = `krepton.reviewLinks.${projectId}`;
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(storeKey) ?? "[]") as ReviewLink[];
+      const now = Date.now();
+      setLinks(raw.filter((l) => new Date(l.createdAt).getTime() + l.expiresInDays * 86400000 > now));
+    } catch { setLinks([]); }
+  }, [storeKey]);
+  const saveLinks = (next: ReviewLink[]) => {
+    setLinks(next);
+    try { localStorage.setItem(storeKey, JSON.stringify(next)); } catch { /* ignore */ }
+  };
 
   const load = useCallback(async () => {
     setLoadError(undefined);
@@ -86,7 +96,7 @@ function PreviewContent({ projectId }: { projectId: string }) {
         }
       }
       await api(`/projects/${projectId}/publishing`, { method: "POST" });
-      router.push(`/sites/${projectId}/live`);
+      router.push(`/sites/${projectId}/domain`);
     } catch (e) {
       setPublishError((e as Error).message);
       void load();
@@ -95,18 +105,41 @@ function PreviewContent({ projectId }: { projectId: string }) {
     }
   }
 
-  const home = pages?.[0];
-  const hero = home?.sections.find((s) => s.kind === "hero") ?? home?.sections[0];
+  async function createLink() {
+    setLinkError(undefined);
+    setLinkBusy(true);
+    try {
+      const r = await api<{ url: string; expiresInDays: number; linkId: string }>(`/projects/${projectId}/preview-links`, { method: "POST" });
+      saveLinks([{ ...r, createdAt: new Date().toISOString() }, ...links]);
+    } catch (e) {
+      setLinkError((e as Error).message);
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  async function revoke(id: string) {
+    setLinkError(undefined);
+    try {
+      await api(`/projects/${projectId}/preview-links/${id}`, { method: "DELETE" });
+      saveLinks(links.filter((l) => l.linkId !== id));
+    } catch (e) {
+      setLinkError((e as Error).message);
+    }
+  }
+
   const name = project?.brief?.businessName ?? project?.name ?? "";
-  const livePages = pages?.map((p) => p.title) ?? [];
 
   return (
     <>
       <div className={styles.head}>
         <div>
-          <h2>Preview and checks</h2>
+          <p className="eyebrow">Design</p>
+          <h1>Preview and checks</h1>
           <p className="muted">Make sure everything is right before visitors see it.</p>
         </div>
+        <div className="spacer" />
+        <DeviceToggle device={device} onChange={setDevice} />
       </div>
 
       {loadError && (
@@ -118,75 +151,57 @@ function PreviewContent({ projectId }: { projectId: string }) {
       )}
 
       <div className={styles.grid}>
-        <section className={styles.phoneWrap} aria-label="Private phone preview">
-          <p className={styles.caption}>Private preview · Phone</p>
-          <div className={styles.phone}>
-            {pages === null ? (
-              <>
-                <div className="skeleton" style={{ height: 18, width: "60%" }} />
-                <div className="skeleton" style={{ height: 72 }} />
-                <div className="skeleton" style={{ height: 36 }} />
-              </>
-            ) : !hero ? (
-              <p className={styles.phoneEmpty}>No pages yet. Generate a draft in the editor to see it here.</p>
-            ) : (
-              <>
-                <p className={styles.phoneBrand}>{name}</p>
-                {hero.contentJson.heading && <p className={styles.phoneHeading}>{hero.contentJson.heading}</p>}
-                {hero.contentJson.body && <p className={styles.phoneBody}>{hero.contentJson.body}</p>}
-                {hero.contentJson.cta?.label && <span className={styles.phoneCta}>{hero.contentJson.cta.label}</span>}
-                <div className={styles.phoneImage} aria-hidden />
-              </>
-            )}
-          </div>
-          {livePages.length > 0 && <p className={styles.caption}>{livePages.length} page{livePages.length === 1 ? "" : "s"}: {livePages.join(", ")}</p>}
-        </section>
-
-        <section className={styles.checklist} aria-label="Before you publish" aria-busy={checks === null}>
-          {checks === null && !loadError ? (
-            <>
-              <div className="skeleton" style={{ height: 44 }} />
-              {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 40, margin: "14px 0" }} />)}
-            </>
-          ) : checks && (
-            <>
-              {blocking.length > 0 ? (
-                <div className={styles.banner} data-tone="warning" role="status">
-                  <img src="/sites/alert-warning-18.svg" alt="" width={18} height={18} />
-                  <span>{blocking.length} item{blocking.length === 1 ? " needs" : "s need"} your attention before you can publish</span>
-                </div>
-              ) : (
-                <div className={styles.banner} data-tone="success" role="status">
-                  <img src="/sites/check-circle.svg" alt="" width={22} height={22} />
-                  <span>Everything checks out. You can publish.</span>
-                </div>
-              )}
-              <ul className={styles.checks}>
-                {checks.map((c) => {
-                  const fix = fixFor(c, projectId);
-                  return (
-                    <li key={c.id} className={styles.check}>
-                      <span className={styles.checkIcon} aria-hidden>
-                        {c.status === "passed" ? <img src="/sites/check-circle.svg" alt="" width={22} height={22} />
-                          : c.status === "needs_attention" ? <img src="/sites/alert-warning-22.svg" alt="" width={22} height={22} />
-                          : <img src="/sites/info.svg" alt="" width={16} height={16} />}
-                      </span>
-                      <div className={styles.checkText}>
-                        <p className={styles.checkLabel}>{c.label}</p>
-                        <p className={styles.checkDetail}>{c.detail}</p>
-                      </div>
-                      <div className="spacer" />
-                      {c.status === "passed" ? <Badge tone="success">Passed</Badge>
-                        : c.status === "not_enabled" ? <Badge tone="neutral">Not enabled</Badge>
-                        : fix ? <Link href={fix.href} className={styles.fixBtn} aria-label={`${fix.label}: ${c.label}`}>{fix.label}</Link>
-                        : <Badge tone="warning">Needs attention</Badge>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
+        <section className={styles.col} aria-label={`Private ${device} preview`}>
+          <p className={styles.caption}>Private preview · {device === "phone" ? "Phone (390px)" : "Desktop"}. Only people signed in to your workspace see this.</p>
+          {pages === null ? (
+            <div className="card" aria-busy="true"><div className="skeleton" style={{ height: 18, width: "60%" }} /><div className="skeleton" style={{ height: 72, marginTop: 12 }} /><div className="skeleton" style={{ height: 36, marginTop: 12 }} /></div>
+          ) : (
+            <SitePreview pages={pages} name={name} device={device} />
           )}
         </section>
+
+        <div className={styles.col}>
+          <section className={`card ${styles.card}`} aria-labelledby="checks-title" aria-busy={checks === null}>
+            <div className={styles.cardHead}><h3 id="checks-title">Before you publish</h3></div>
+            {checks === null && !loadError ? (
+              <>
+                <div className="skeleton" style={{ height: 44 }} />
+                {[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 32 }} />)}
+              </>
+            ) : checks && (
+              <>
+                {blocking.length > 0 ? (
+                  <div className={styles.state} data-tone="warning" role="status">{blocking.length} item{blocking.length === 1 ? " needs" : "s need"} your attention before you can publish</div>
+                ) : (
+                  <div className={styles.state} data-tone="success" role="status">Everything checks out. You can publish.</div>
+                )}
+                <ChecksList checks={checks} projectId={projectId} />
+              </>
+            )}
+          </section>
+
+          <section className={`card ${styles.card}`} aria-labelledby="review-title">
+            <div className={styles.cardHead}><h3 id="review-title">Private review link</h3></div>
+            <p className="muted">Share your draft with someone who doesn’t have an account. They can look but not change anything. The link works for 7 days and you can turn it off at any time.</p>
+            <div>
+              <Button variant="secondary" onClick={() => void createLink()} disabled={linkBusy}>{linkBusy ? "Creating…" : "Create review link"}</Button>
+            </div>
+            {linkError && <p className={styles.error} role="alert">{linkError}</p>}
+            {links.length > 0 ? (
+              <ul className={styles.links} aria-label="Review links">
+                {links.map((l) => (
+                  <li key={l.linkId} className={styles.link}>
+                    <span className={styles.linkUrl}>{l.url}</span>
+                    <CopyButton value={l.url} label="Copy" ariaLabel="Copy review link" />
+                    <button type="button" className={styles.plainBtn} onClick={() => void revoke(l.linkId)}>Revoke<span className={shared.srOnly}> this link</span></button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.caption}>No active links from this browser.</p>
+            )}
+          </section>
+        </div>
       </div>
 
       <section className={`card ${styles.publish}`} aria-label="Publish">
@@ -215,12 +230,10 @@ function PreviewContent({ projectId }: { projectId: string }) {
         </div>
         {publishError && <p className={styles.publishError} role="alert">{publishError}</p>}
         <div className={styles.actions}>
-          <span className={styles.note}>
-            <img src="/sites/info.svg" alt="" width={16} height={16} />
-            If publishing fails, your previous version stays live.
-          </span>
+          <span className={styles.note}>If publishing fails, your previous version stays live.</span>
           <div className="spacer" />
-          <Link href={`/sites/${projectId}/editor`} className={styles.secondaryBtn}>Back to editor</Link>
+          <Link href={`/sites/${projectId}/editor`} className={shared.linkBtn} data-variant="secondary">Back to editor</Link>
+          <Link href={`/sites/${projectId}/domain`} className={shared.linkBtn} data-variant="secondary">Domain &amp; publishing</Link>
           <Button onClick={() => void publish()} disabled={publishing || checks === null || blocking.length > 0} aria-describedby={blocking.length ? "publish-blocked" : undefined}>
             {publishing ? "Publishing…" : isLive ? "Publish changes" : "Publish site"}
           </Button>

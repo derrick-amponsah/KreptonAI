@@ -17,6 +17,10 @@ export function startStockRelease() {
       await systemDb.$transaction(async (tx) => {
         for (const it of o.items) {
           await tx.product.updateMany({ where: { id: it.productId, stock: { not: null } }, data: { stock: { increment: it.quantity } } });
+          // Variants with tracked stock give it back too.
+          if (it.variantId) {
+            await tx.productVariant.updateMany({ where: { id: it.variantId, stock: { not: null } }, data: { stock: { increment: it.quantity } } });
+          }
         }
         await tx.order.update({ where: { id: o.id }, data: { fulfilmentState: "cancelled", stockHeldUntil: null } });
       });

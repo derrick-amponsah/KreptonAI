@@ -72,12 +72,16 @@ function TeamContent() {
 
   return (
     <>
-      <div className={ui.header}>
-        <div className={ui.titles}>
-          <h2>Team</h2>
-          <p className="muted">Invite people to {workspace?.name ?? "your workspace"} and choose what they can do on each project.</p>
-        </div>
-      </div>
+      <header className={s.pageHead}>
+        <p className="eyebrow">Team</p>
+        <h1>People and access</h1>
+        <p className="muted">Invite people to {workspace?.name ?? "your workspace"}, then choose what each person can do on {project ? project.name : "each site"}.</p>
+      </header>
+      <ol className={s.flow} aria-label="How access works">
+        <li><span className={s.flowNum} aria-hidden>1</span><span><strong>Invite</strong><span className={s.cardSub}> by email. They need a Krepton account.</span></span></li>
+        <li><span className={s.flowNum} aria-hidden>2</span><span><strong>Give a role</strong><span className={s.cardSub}> on this site. People can hold more than one.</span></span></li>
+        <li><span className={s.flowNum} aria-hidden>3</span><span><strong>Remove access</strong><span className={s.cardSub}> any time. The live site is never affected.</span></span></li>
+      </ol>
       {notice && <div role="status" className={ui.successNote}>{notice}</div>}
 
       <section className={`card ${ui.tableCard}`} aria-labelledby="members-title">
@@ -121,7 +125,7 @@ function TeamContent() {
                       <td>{m.role === "owner" ? <Badge tone="info">Owner</Badge> : <Badge tone="neutral">Member</Badge>}</td>
                       <td>
                         {m.role === "owner" ? <span className="muted">Everything</span> : mine.length ? (
-                          <div className={s.chips}>{mine.map((g) => <Badge key={g.id} tone="success">{g.financeAccess ? `${roleLabel(g.role)} + finance` : roleLabel(g.role)}</Badge>)}</div>
+                          <div className={s.chips}>{mine.map((g) => <Badge key={g.id} tone="success" >{g.financeAccess ? `${roleLabel(g.role)} + finance` : roleLabel(g.role)}</Badge>)}</div>
                         ) : <span className="muted">No access</span>}
                       </td>
                       <td>{new Date(m.joinedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</td>

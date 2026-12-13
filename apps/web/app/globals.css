@@ -156,3 +156,8 @@ body:has(.sidebar[data-collapsed="true"]) .brand-cell { width: 64px; padding-lef
 body:has(.sidebar[data-collapsed="true"]) .brand-name { display: none; }
 @media (prefers-reduced-motion: reduce) { .brand-cell { transition: none; } }
 @media (max-width: 860px) { .brand-cell, body:has(.sidebar[data-collapsed="true"]) .brand-cell { width: auto; padding: 0 12px 0 16px; background: transparent; color: var(--text); } .brand-mark { background: var(--brand); color: #fff; } }
+
+/* Top bar: "View store" link. */
+.view-store { font: 500 13px/20px Inter, sans-serif; color: var(--text-link); text-decoration: none; padding: 6px 10px; border-radius: var(--radius-md); white-space: nowrap; }
+.view-store:hover { background: var(--brand-subtle); }
+@media (max-width: 1100px) { .view-store { display: none; } }
