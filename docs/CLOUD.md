@@ -3,7 +3,7 @@
 Nothing runs on your PC: the database, containers, builds and dev servers all run on a GitHub machine.
 
 ## Start
-1. Open https://github.com/derrick-amponsah/Ecclesia
+1. Open https://github.com/derrick-amponsah/KreptonAI
 2. Click **Code › Codespaces › Create codespace on main**. Choose the **4-core** machine.
 3. Wait a few minutes. The first start installs packages and builds the images in the cloud.
 4. When the **Ports** tab shows port 3100, open it. Sign in with `ama@example.com` / `demo-password-1`.
