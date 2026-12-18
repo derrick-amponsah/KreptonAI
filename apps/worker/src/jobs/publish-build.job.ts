@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { systemDb } from "@krepton/db";
 import { audit, setTargetRelease } from "@krepton/domain";
+import { themeCss } from "@krepton/shared";
 import { renderPage } from "../render/render-page";
 import { putReleaseFile } from "../storage";
 import { whatsappUrl } from "./whatsapp-url";
@@ -60,7 +61,7 @@ export async function publishBuildJob(job: Job<Data>) {
       }
     }
     for (const page of project.pages) {
-      const html = renderPage(project.name, page, nav, { assetUrls, whatsappUrl: wa ? whatsappUrl(wa.value, wa.openingMessage) : undefined, phone: phone?.value, hasEnquiryForm: !!form, enquiryNotice: form?.noticeText,
+      const html = renderPage(project.name, page, nav, { assetUrls, whatsappUrl: wa ? whatsappUrl(wa.value, wa.openingMessage) : undefined, whatsappDisplay: wa?.value, phone: phone?.value, hasEnquiryForm: !!form, enquiryNotice: form?.noticeText, themeCss: themeCss(project.themeJson),
         shopUrl: project.type === "store" ? `${process.env.WEB_PUBLIC_URL ?? "http://localhost:3000"}/shop/${encodeURIComponent(project.address!.subdomain)}` : undefined });
       if (html.includes("{{needs:")) throw new Error(`Placeholder left on page ${page.slug}`);
       const key = `${release.snapshotKey}${page.slug === "home" ? "index" : page.slug}.html`;

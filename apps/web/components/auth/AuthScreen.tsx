@@ -18,7 +18,7 @@ export function AuthScreen({ mode, children }: { mode: "sign-up" | "sign-in" | "
       <div className={s.layer} aria-hidden><img alt="" src="/auth/horizon.svg" style={{ inset: 0 }} /></div>
 
       <Link href="/sign-in" className={s.logo} aria-label="Krepton AI">
-        <span className={s.logoMark}>K</span>
+        <span className={s.logoMark}><img src="/krepton-mark.svg" alt="" width={20} height={20} /></span>
         <span className={s.logoText}>Krepton AI</span>
       </Link>
 

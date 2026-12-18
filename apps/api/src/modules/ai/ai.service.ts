@@ -25,7 +25,7 @@ export class AiService {
       if (!section) throw new NotFound("That section");
       return tx.aiSuggestion.create({ data: { workspaceId: ctx.workspaceId, sectionId, requestedBy: ctx.userId, instruction } });
     });
-    await this.queues.add("ai", "rework", { ...ctx, projectId, suggestionId: s.id }, `rework:${s.id}`);
+    await this.queues.add("ai", "rework", { ...ctx, projectId, suggestionId: s.id }, `rework-${s.id}`);
     return s;
   }
 

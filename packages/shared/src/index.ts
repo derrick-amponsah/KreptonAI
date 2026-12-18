@@ -6,3 +6,4 @@ export * from "./claims/claim-scanner";
 export * from "./checkout/totals";
 export * from "./errors";
 export * from "./site-types";
+export * from "./site-theme";

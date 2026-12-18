@@ -2,7 +2,8 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { Section, SitePage } from "../../_shared/site";
 import { IconCopy, IconDown, IconTrash, IconUp } from "./Icons";
-import { kindLabel, type EditorContent } from "./kinds";
+import { kindLabel, visibleOn, type DeviceId, type EditorContent } from "./kinds";
+import { themeVars, type SiteTheme } from "../../_shared/theme";
 import { useAssetUrl } from "./useAssetUrl";
 import styles from "./editor.module.css";
 
@@ -13,13 +14,15 @@ export type SectionActions = {
 };
 
 /** The page drawn like the published site: nav, then each section. Clicking a section selects it. */
-export function Preview({ projectId, businessName, pages, page, selectedId, width, onSelect, onSelectPage, actions }: {
+export function Preview({ projectId, businessName, pages, page, selectedId, width, device, theme, onSelect, onSelectPage, actions }: {
   projectId: string;
   businessName: string;
   pages: SitePage[];
   page: SitePage;
   selectedId?: string;
   width: string;
+  device: DeviceId;
+  theme: SiteTheme;
   onSelect: (id: string) => void;
   onSelectPage: (id: string) => void;
   actions: SectionActions;
@@ -34,7 +37,7 @@ export function Preview({ projectId, businessName, pages, page, selectedId, widt
   }, [selectedId]);
 
   return (
-    <div className={styles.frame} style={{ "--frame-w": width } as CSSProperties} data-testid="preview-frame">
+    <div className={styles.frame} style={{ "--frame-w": width, ...themeVars(theme) } as CSSProperties} data-themed="" data-header={theme.header} data-btn={theme.button} data-testid="preview-frame">
       <nav className={styles.siteNav} aria-label="Site navigation (preview)">
         <strong className={styles.siteBrand}>{businessName}</strong>
         <ul>
@@ -53,6 +56,7 @@ export function Preview({ projectId, businessName, pages, page, selectedId, widt
           first={i === 0}
           last={i === page.sections.length - 1}
           selected={s.id === selectedId}
+          device={device}
           setRef={(el) => { if (el) refs.current.set(s.id, el); else refs.current.delete(s.id); }}
           onSelect={() => onSelect(s.id)}
           actions={actions}
@@ -62,20 +66,23 @@ export function Preview({ projectId, businessName, pages, page, selectedId, widt
   );
 }
 
-function PreviewSection({ projectId, section, first, last, selected, setRef, onSelect, actions }: {
+function PreviewSection({ projectId, section, first, last, selected, device, setRef, onSelect, actions }: {
   projectId: string;
   section: Section;
   first: boolean;
   last: boolean;
   selected: boolean;
+  device: DeviceId;
   setRef: (el: HTMLElement | null) => void;
   onSelect: () => void;
   actions: SectionActions;
 }) {
   const c = section.contentJson as EditorContent;
   const isHero = section.kind === "hero";
-  const layout = isHero ? c.layout ?? "split" : undefined;
-  const bg = isHero ? c.background ?? "cream" : undefined;
+  const layout = c.layout ?? (isHero ? "split" : undefined);
+  const bg = c.background ?? (isHero ? "cream" : undefined);
+  const hidden = !visibleOn(c, device);
+  const label = c.name?.trim() || kindLabel(section.kind);
   const url = useAssetUrl(projectId, c.imageAssetId);
   const Heading = isHero ? "h1" : "h2";
   const showImage = !!c.imageAssetId;
@@ -89,12 +96,14 @@ function PreviewSection({ projectId, section, first, last, selected, setRef, onS
       data-layout={layout}
       data-bg={bg}
       data-selected={selected || undefined}
+      data-hidden={hidden || undefined}
       data-photo={layout === "photo" && url ? "" : undefined}
       style={layout === "photo" && url ? { backgroundImage: `url("${url}")` } : undefined}
-      aria-label={`${kindLabel(section.kind)} section${c.heading ? `: ${c.heading}` : ""}`}
+      aria-label={`${label} section${c.heading ? `: ${c.heading}` : ""}${hidden ? ` (hidden on ${device})` : ""}`}
       onClick={onSelect}
     >
       <button type="button" className={styles.pSelect} onClick={(e) => { e.stopPropagation(); onSelect(); }} aria-pressed={selected} aria-label={`Select ${kindLabel(section.kind)} section${c.heading ? `: ${c.heading}` : ""}`} />
+      {hidden && <span className={styles.pHidden}>Hidden on {device}</span>}
       {section.claims.length > 0 && <span className={styles.pFlag}>{section.claims.length} to check</span>}
       {selected && (
         <div className={styles.pToolbar} role="toolbar" aria-label={`${kindLabel(section.kind)} section actions`}>

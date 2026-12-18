@@ -65,7 +65,7 @@ main.page {
 
 .addBtn {
   height: 36px; min-width: 72px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--brand); background: var(--bg-surface);
-  color: var(--brand); font: 600 14px/20px Inter, sans-serif; cursor: pointer;
+  color: var(--brand); font: 600 14px/20px var(--font-sans); cursor: pointer;
 }
 .addBtn:hover { background: var(--brand-subtle); }
 .addBtn:disabled { border-color: var(--border); color: var(--text-secondary); background: var(--bg-canvas); cursor: not-allowed; }
@@ -77,7 +77,7 @@ main.page {
 
 .basketBar {
   display: flex; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-lg);
-  background: var(--brand); color: var(--on-brand); font: 600 15px/20px Inter, sans-serif; cursor: pointer; text-decoration: none;
+  background: var(--brand); color: var(--on-brand); font: 600 15px/20px var(--font-sans); cursor: pointer; text-decoration: none;
 }
 .basketBar:hover { background: var(--brand-hover); }
 .basketCount { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, .2); display: grid; place-items: center; font-size: 13px; }
@@ -148,7 +148,7 @@ main.page {
 
 /* Variant picker */
 .variants { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.variantChip { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text); font: 500 13px/18px Inter, sans-serif; cursor: pointer; }
+.variantChip { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text); font: 500 13px/18px var(--font-sans); cursor: pointer; }
 .variantChip:hover:not(:disabled) { background: var(--bg-canvas); }
 .variantChip[aria-checked="true"] { border-color: var(--brand); background: var(--brand-subtle); color: var(--text-link); box-shadow: 0 0 0 1px var(--brand) inset; }
 .variantChip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

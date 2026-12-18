@@ -297,6 +297,7 @@ model Project {
   name           String
   status         ProjectStatus      @default(draft)
   hasUnpublished Boolean            @default(true) @map("has_unpublished")
+  themeJson      Json               @default("{}") @map("theme_json")
   createdAt      DateTime           @default(now()) @map("created_at")
   workspace      Workspace          @relation(fields: [workspaceId], references: [id])
   roles          ProjectRoleGrant[]

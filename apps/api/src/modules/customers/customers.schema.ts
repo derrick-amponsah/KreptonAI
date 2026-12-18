@@ -7,3 +7,9 @@ export const UpdateCustomerSchema = z.object({
   city: z.string().trim().max(80).nullable().optional(),
 });
 export type UpdateCustomerInput = z.infer<typeof UpdateCustomerSchema>;
+
+export const MessageCustomerSchema = z.object({
+  body: z.string().trim().min(1, "Write a message").max(4000),
+  channel: z.enum(["email", "whatsapp"]),
+});
+export type MessageCustomerInput = z.infer<typeof MessageCustomerSchema>;

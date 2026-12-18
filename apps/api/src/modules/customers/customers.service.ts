@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { withTenant } from "@krepton/db";
 import { audit } from "@krepton/domain";
-import { NotFound } from "@krepton/shared";
+import { Blocked, NotFound } from "@krepton/shared";
+import { QueueService } from "../../common/queue.service";
 import type { RequestContext } from "../../common/request-context";
-import type { UpdateCustomerInput } from "./customers.schema";
+import type { MessageCustomerInput, UpdateCustomerInput } from "./customers.schema";
+import { normalisePhone } from "./upsert-customer";
 
 const toJson = (o: unknown) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 const DAY = 86_400_000;
@@ -20,15 +22,18 @@ export function customerType(tags: string[], paidCount: number, createdAt: Date,
 
 @Injectable()
 export class CustomersService {
+  constructor(private readonly queues: QueueService) {}
+
   list(ctx: RequestContext, projectId: string, query?: string) {
     return withTenant(ctx, async (tx) => {
       const q = query?.trim();
       const where: Record<string, unknown> = { projectId };
       if (q) {
+        const digits = q.replace(/\D/g, "");
         where.OR = [
           { name: { contains: q, mode: "insensitive" } },
           { email: { contains: q, mode: "insensitive" } },
-          { phone: { contains: q.replace(/\D/g, "") || "\u0000" } },
+          ...(digits ? [{ phone: { contains: digits } }] : []), // a text-only search must not touch the phone column
           { city: { contains: q, mode: "insensitive" } },
         ];
       }
@@ -88,5 +93,24 @@ export class CustomersService {
       await audit(tx, { workspaceId: ctx.workspaceId, projectId, actorId: ctx.userId, action: "customer.update", targetType: "customer", targetId: customerId });
       return toJson(updated);
     });
+  }
+
+  /** Messages a customer by email (queued for the worker) or WhatsApp (returns a link to open). */
+  async message(ctx: RequestContext, projectId: string, customerId: string, input: MessageCustomerInput) {
+    const c = await withTenant(ctx, async (tx) => {
+      const found = await tx.customer.findFirst({ where: { id: customerId, projectId }, include: { project: true } });
+      if (!found) throw new NotFound("That customer");
+      return found;
+    });
+    if (input.channel === "whatsapp") {
+      const digits = c.phone ? normalisePhone(c.phone) : null;
+      if (!digits) throw new Blocked("We have no phone number for this customer. Send an email instead.");
+      await withTenant(ctx, (tx) => audit(tx, { workspaceId: ctx.workspaceId, projectId, actorId: ctx.userId, action: "customer.message_whatsapp", targetType: "customer", targetId: customerId, detail: {} }));
+      return { whatsappUrl: `https://wa.me/${digits}?text=${encodeURIComponent(input.body)}` };
+    }
+    if (!c.email) throw new Blocked("We have no email address for this customer. Use WhatsApp instead.");
+    await this.queues.add("notify", "notify.email", { to: c.email, subject: `A message from ${c.project.name}`, text: input.body });
+    await withTenant(ctx, (tx) => audit(tx, { workspaceId: ctx.workspaceId, projectId, actorId: ctx.userId, action: "customer.message_email", targetType: "customer", targetId: customerId, detail: {} }));
+    return { sent: true };
   }
 }

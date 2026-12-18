@@ -59,7 +59,7 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['projects','briefs','pages','assets','releases','site_addresses',
                            'domains','enquiry_forms','enquiries','contact_links','store_settings','products','orders',
-                           'customers','enquiry_messages','product_images','product_variants','collections','product_collections',
+                           'customers','enquiry_messages','product_images','product_variants','collections',
                            'discounts','site_events','draft_changes']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
@@ -100,6 +100,11 @@ ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS items_via_order ON order_items;
 CREATE POLICY items_via_order ON order_items USING (
   workspace_id = app_workspace() AND EXISTS (SELECT 1 FROM orders o WHERE o.id = order_items.order_id)
+);
+ALTER TABLE product_collections ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS prodcoll_via_product ON product_collections;
+CREATE POLICY prodcoll_via_product ON product_collections USING (
+  workspace_id = app_workspace() AND EXISTS (SELECT 1 FROM products p WHERE p.id = product_collections.product_id)
 );
 ALTER TABLE payment_attempts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS attempts_via_order ON payment_attempts;

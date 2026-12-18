@@ -10,6 +10,7 @@ import { PagesService } from "./pages.service";
 import { SectionsService } from "./sections.service";
 
 const AddSectionSchema = z.object({ kind: z.string().min(1), position: z.number().int().min(0).optional() });
+const TemplateSchema = z.object({ templateId: z.string().min(1), replace: z.boolean().optional() });
 const ReorderSchema = z.object({ pageIds: z.array(z.string().uuid()) });
 const AddSchema = z.object({ title: z.string().min(1), slug: z.string().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes") });
 
@@ -28,6 +29,12 @@ export class PagesController {
   @Requires("project.edit")
   add(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body(new ZodPipe(AddSchema)) body: z.infer<typeof AddSchema>) {
     return this.svc.add(ctx, projectId, body);
+  }
+
+  @Post("template")
+  @Requires("project.edit")
+  applyTemplate(@Ctx() ctx: RequestContext, @Param("projectId") projectId: string, @Body(new ZodPipe(TemplateSchema)) body: z.infer<typeof TemplateSchema>) {
+    return this.svc.applyTemplate(ctx, projectId, body.templateId, body.replace ?? false);
   }
 
   @Post("reorder")

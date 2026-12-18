@@ -50,7 +50,7 @@ export class PublishingService {
       await tx.release.update({ where: { id: r.id }, data: { summary } });
       return r;
     });
-    await this.queues.add("publish", "build", { ...ctx, projectId, releaseId: release.id }, `build:${release.id}`);
+    await this.queues.add("publish", "build", { ...ctx, projectId, releaseId: release.id }, `build-${release.id}`);
     return { releaseId: release.id, version: release.version, status: "building" };
   }
 

@@ -5,12 +5,15 @@ import { Modal } from "@/components/Modal";
 import { api } from "@/lib/api";
 import { slugify, type SitePage } from "../../_shared/site";
 import { IconDown, IconPlus, IconUp } from "./Icons";
-import { kindLabel, type EditorContent, type Notice } from "./kinds";
+import { hiddenOn, kindLabel, type EditorContent, type Notice } from "./kinds";
 import styles from "./editor.module.css";
 
 function sectionName(kind: string, c: EditorContent) {
+  const own = c.name?.trim();
   const t = c.heading?.trim();
-  return t ? `${kindLabel(kind)}: ${t}` : kindLabel(kind);
+  const base = own || (t ? `${kindLabel(kind)}: ${t}` : kindLabel(kind));
+  const hidden = hiddenOn(c);
+  return hidden.length ? `${base} (hidden on ${hidden.join(", ")})` : base;
 }
 
 export function PagesPanel({ projectId, pages, current, selectedId, onSelectPage, onSelectSection, onChanged, onReorder }: {

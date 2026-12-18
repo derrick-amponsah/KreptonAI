@@ -1,11 +1,11 @@
 # Full Krepton AI stack: PostgreSQL, Redis, MinIO (S3 storage), Mailpit, plus setup, api, worker and web.
-# Run with Podman (open source):  podman compose up -d --build
+# Run with Docker:  docker compose up -d --build
 # Host ports avoid 3000/4000/6379/9000 so it can run beside other projects.
 #   web      http://localhost:3100
 #   api      http://localhost:4100
 #   minio    http://localhost:9101 (console, minio / minio12345), S3 API on :9100
 #   mailpit  http://localhost:8025
-#   postgres localhost:5432 (postgres / postgres, database krepton)
+#   postgres localhost:5434 (postgres / postgres, database krepton; 5432 is often taken by a Windows PostgreSQL)
 
 x-app-env: &app-env
   DATABASE_URL: postgresql://krepton_app:krepton@postgres:5432/krepton
@@ -19,11 +19,11 @@ x-app-env: &app-env
 
 services:
   postgres:
-    image: docker.io/library/postgres:16
+    image: postgres:16
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: krepton
-    ports: ["5432:5432"]
+    ports: ["5434:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d krepton"]
@@ -31,7 +31,7 @@ services:
       retries: 20
 
   redis:
-    image: docker.io/library/redis:7
+    image: redis:7
     ports: ["6380:6379"]
 
   minio:
@@ -45,12 +45,12 @@ services:
     volumes: ["miniodata:/data"]
 
   mailpit:
-    image: docker.io/axllent/mailpit:latest
+    image: axllent/mailpit:latest
     ports: ["1025:1025", "8025:8025"]
 
   setup:
     build: { context: ., target: setup }
-    image: localhost/krepton-setup
+    image: krepton-setup
     env_file: .env
     environment: *app-env
     depends_on:
@@ -60,7 +60,7 @@ services:
 
   api:
     build: { context: ., target: api }
-    image: localhost/krepton-api
+    image: krepton-api
     env_file: .env
     environment:
       <<: *app-env
@@ -73,7 +73,7 @@ services:
 
   worker:
     build: { context: ., target: worker }
-    image: localhost/krepton-worker
+    image: krepton-worker
     env_file: .env
     environment: *app-env
     depends_on:
@@ -82,7 +82,7 @@ services:
 
   web:
     build: { context: ., target: web, args: { API_INTERNAL_URL: "http://api:4000" } }
-    image: localhost/krepton-web
+    image: krepton-web
     environment:
       NODE_ENV: production
     ports: ["3100:3000"]

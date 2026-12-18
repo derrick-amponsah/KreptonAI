@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { withTenant } from "@krepton/db";
 import { audit } from "@krepton/domain";
-import { Blocked, Conflict } from "@krepton/shared";
+import { Blocked, Conflict, TEMPLATES, fillBusiness } from "@krepton/shared";
 import type { RequestContext } from "../../common/request-context";
 import { findBrokenLinks } from "./broken-links";
 import { recordChange } from "./draft-changes";
@@ -24,6 +24,38 @@ export class PagesService {
       await recordChange(tx, ctx, projectId, { area: input.title, summary: "Page added" });
       await audit(tx, { workspaceId: ctx.workspaceId, projectId, actorId: ctx.userId, action: "page.added", targetType: "page", targetId: page.id, detail: { slug: input.slug } });
       return page;
+    });
+  }
+
+  /**
+   * Replaces the draft with a starter template. Refuses to overwrite existing content unless the
+   * caller confirms. The live site is untouched until the next publish.
+   */
+  applyTemplate(ctx: RequestContext, projectId: string, templateId: string, replace: boolean) {
+    const tpl = TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) throw new Blocked("That template doesn't exist.");
+    return withTenant(ctx, async (tx) => {
+      const project = await tx.project.findUnique({ where: { id: projectId }, include: { brief: true } });
+      if (!project) throw new Blocked("Project not found.");
+      const isStore = project.type === "store";
+      if (tpl.store && !isStore) throw new Blocked("That template is for online shops. Choose another.");
+      const existing = await tx.page.count({ where: { projectId } });
+      if (existing > 0 && !replace) throw new Conflict("Your draft already has pages. Confirm to replace them with the template.");
+      const business = project.brief?.businessName || project.name;
+      if (existing > 0) await tx.page.deleteMany({ where: { projectId } });
+      let order = 0;
+      for (const p of tpl.pages) {
+        const page = await tx.page.create({ data: { workspaceId: ctx.workspaceId, projectId, title: p.title, slug: p.slug, navLabel: p.title, navOrder: order++ } });
+        let pos = 0;
+        for (const s of p.sections) {
+          if (s.kind === "products" && !isStore) continue;
+          await tx.pageSection.create({ data: { workspaceId: ctx.workspaceId, pageId: page.id, kind: s.kind, position: pos++, contentJson: fillBusiness(s.content, business) as object } });
+        }
+      }
+      await tx.project.update({ where: { id: projectId }, data: { themeJson: tpl.theme as object, hasUnpublished: true } });
+      await recordChange(tx, ctx, projectId, { area: "Whole site", summary: `Started from the ${tpl.name} template` });
+      await audit(tx, { workspaceId: ctx.workspaceId, projectId, actorId: ctx.userId, action: "site.template_applied", targetType: "project", targetId: projectId, detail: { template: tpl.id, replaced: existing } });
+      return { applied: tpl.id };
     });
   }
 

@@ -21,6 +21,11 @@ export class EnquiriesService {
     const addr = await findPublicSite(host);
     const form = await systemDb.enquiryForm.findFirst({ where: { projectId: addr.projectId, enabled: true } });
     if (!form) throw new Blocked("This site isn't taking enquiries right now.");
+    // Spam protection beyond the honeypot: cap how fast one site can receive enquiries, and ignore an identical repeat.
+    const since = new Date(Date.now() - 10 * 60_000);
+    const recent = await systemDb.enquiry.findMany({ where: { projectId: addr.projectId, createdAt: { gte: since } }, select: { payloadJson: true }, take: 100 });
+    if (recent.some((r) => { const q = r.payloadJson as { contact?: string; message?: string }; return q.contact === input.contact && q.message === input.message; })) return { received: true };
+    if (recent.length >= 30) throw new Blocked("This site is getting a lot of enquiries right now. Please try again in a few minutes, or use WhatsApp.");
     try {
       return await systemDb.$transaction(async (tx) => {
         const isEmail = input.contact.includes("@");

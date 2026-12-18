@@ -18,7 +18,7 @@
 .item:last-child { border-bottom: 0; }
 .host { font-weight: 500; overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .sub { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); }
-.plainBtn { border: 0; background: none; padding: 4px 6px; border-radius: var(--radius-sm); font: 500 14px/20px Inter, sans-serif; color: var(--text-link); cursor: pointer; }
+.plainBtn { border: 0; background: none; padding: 4px 6px; border-radius: var(--radius-sm); font: 500 14px/20px var(--font-sans); color: var(--text-link); cursor: pointer; }
 .plainBtn:hover { background: var(--brand-subtle); }
 .plainBtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .plainBtn:disabled { color: var(--text-secondary); cursor: not-allowed; background: none; }
@@ -27,7 +27,7 @@
 .inputWrap { display: flex; align-items: center; flex: 1; min-width: 220px; height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-surface); }
 .inputWrap:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
 .inputWrap[data-invalid="true"] { border-color: var(--critical-text); }
-.inputWrap input { border: 0; outline: 0; background: transparent; color: var(--text); font: 500 14px/20px Inter, sans-serif; min-width: 0; flex: 1; }
+.inputWrap input { border: 0; outline: 0; background: transparent; color: var(--text); font: 500 14px/20px var(--font-sans); min-width: 0; flex: 1; }
 .inputWrap input:disabled { color: var(--text-secondary); }
 .suffix { color: var(--text-secondary); white-space: nowrap; }
 .help { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); }
@@ -61,7 +61,7 @@
 
 .danger { border-color: var(--critical-text); }
 .danger h2 { color: var(--critical-text); }
-.dangerBtn { height: 36px; padding: 0 14px; border-radius: var(--radius-md); border: 1px solid var(--critical-text); background: var(--bg-surface); color: var(--critical-text); font: 500 14px/20px Inter, sans-serif; cursor: pointer; justify-self: start; }
+.dangerBtn { height: 36px; padding: 0 14px; border-radius: var(--radius-md); border: 1px solid var(--critical-text); background: var(--bg-surface); color: var(--critical-text); font: 500 14px/20px var(--font-sans); cursor: pointer; justify-self: start; }
 .dangerBtn:hover { background: var(--critical-bg); }
 .dangerBtn:focus-visible { outline: 2px solid var(--critical-text); outline-offset: 2px; }
 .dangerBtn:disabled { opacity: .6; cursor: not-allowed; }
@@ -69,10 +69,10 @@
 .dns { display: grid; gap: 10px; }
 .dnsRow { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-canvas); }
 .dnsLabel { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.mono { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
 .recordBox { display: grid; gap: 8px; }
 .field { display: grid; gap: 6px; font-weight: 500; }
-.field input { height: 40px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 0 12px; background: var(--bg-surface); color: var(--text); font: 400 14px/20px Inter, sans-serif; }
+.field input { height: 40px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 0 12px; background: var(--bg-surface); color: var(--text); font: 400 14px/20px var(--font-sans); }
 .field input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .error { color: var(--critical-text); font-size: 13px; font-weight: 500; }
 .empty { color: var(--text-secondary); }

@@ -1,5 +1,5 @@
 .toggle { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--bg-subtle); }
-.toggle button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: 500 13px/20px Inter, sans-serif; cursor: pointer; }
+.toggle button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: 500 13px/20px var(--font-sans); cursor: pointer; }
 .toggle button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text); box-shadow: var(--shadow-card); }
 .toggle button:focus-visible, .pages button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
@@ -10,7 +10,7 @@
 .nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .brand { font-weight: 600; }
 .pages { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
-.pages button { border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; color: var(--text-secondary); font: 500 13px/20px Inter, sans-serif; cursor: pointer; }
+.pages button { border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; color: var(--text-secondary); font: 500 13px/20px var(--font-sans); cursor: pointer; }
 .pages button[aria-current="page"] { background: var(--brand-subtle); color: var(--text-link); }
 .section { display: grid; gap: 10px; padding: 22px 18px; border-bottom: 1px solid var(--border); justify-items: start; }
 .section:last-child { border-bottom: 0; }

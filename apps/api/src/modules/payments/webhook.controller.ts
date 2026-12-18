@@ -20,7 +20,7 @@ export class WebhookController {
     const raw = req.rawBody;
     if (!raw || !provider.verifyWebhook(raw, headers)) throw new DomainError("bad_signature", "Invalid signature", 401);
     const event = provider.parseWebhook(raw);
-    await this.queues.add("webhooks", "apply", { provider: name, event: { ...event, amountMinor: event.amountMinor.toString() } }, `evt:${event.providerEventId}`);
+    await this.queues.add("webhooks", "apply", { provider: name, event: { ...event, amountMinor: event.amountMinor.toString() } }, `evt-${event.providerEventId}`);
     return { received: true };
   }
 }

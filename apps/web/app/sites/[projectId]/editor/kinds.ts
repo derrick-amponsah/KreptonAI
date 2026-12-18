@@ -6,7 +6,18 @@ export type EditorContent = SectionContent & {
   background?: "cream" | "sand" | "plum";
   imageAlt?: string;
   imageDecorative?: boolean;
+  /** Your own name for this section, shown in the sections list and used as its page anchor. */
+  name?: string;
+  /** Which screens show this section. Missing means every screen. */
+  show?: Partial<Record<"desktop" | "tablet" | "phone", boolean>>;
 };
+
+export const DEVICE_IDS = ["desktop", "tablet", "phone"] as const;
+export type DeviceId = (typeof DEVICE_IDS)[number];
+
+export const visibleOn = (c: EditorContent, d: DeviceId) => c.show?.[d] !== false;
+export const hiddenOn = (c: EditorContent) => DEVICE_IDS.filter((d) => !visibleOn(c, d));
+export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 
 /** Kinds the published-site renderer (apps/worker/src/render) knows about. */
 export const KIND_LABEL: Record<string, string> = {

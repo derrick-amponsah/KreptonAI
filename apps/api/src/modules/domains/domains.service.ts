@@ -29,13 +29,11 @@ export class DomainsService {
     if (!HOST.test(host)) throw new Blocked("Enter a domain like www.example.com.");
     return withTenant(ctx, async (tx) => {
       const token = `krepton-verify=${randomBytes(12).toString("hex")}`;
-      try {
-        const d = await tx.domain.create({ data: { workspaceId: ctx.workspaceId, projectId, hostname: host, verificationToken: token } });
-        await this.queues.add("domains", "verify", { domainId: d.id }, `verify:${d.id}`);
-        return { domain: d, instructions: { type: "TXT", name: `_krepton-verify.${host}`, value: token }, dnsRecords: dnsRecords(host, token, (await tx.siteAddress.findUnique({ where: { projectId } }))?.subdomain), note: "Your hosted address keeps working while you set this up." };
-      } catch {
+      const d = await tx.domain.create({ data: { workspaceId: ctx.workspaceId, projectId, hostname: host, verificationToken: token } }).catch(() => {
         throw new Conflict("That domain is already connected to a site.");
-      }
+      });
+      await this.queues.add("domains", "verify", { domainId: d.id }, `verify-${d.id}`);
+      return { domain: d, instructions: { type: "TXT", name: `_krepton-verify.${host}`, value: token }, dnsRecords: dnsRecords(host, token, (await tx.siteAddress.findUnique({ where: { projectId } }))?.subdomain), note: "Your hosted address keeps working while you set this up." };
     });
   }
 
@@ -47,7 +45,7 @@ export class DomainsService {
   }
 
   async recheck(ctx: RequestContext, domainId: string) {
-    await this.queues.add("domains", "verify", { domainId }, `verify:${domainId}:${Date.now()}`);
+    await this.queues.add("domains", "verify", { domainId }, `verify-${domainId}-${Date.now()}`);
     return { status: "checking" };
   }
 }

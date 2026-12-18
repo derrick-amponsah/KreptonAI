@@ -69,7 +69,7 @@ export default function SignUpPage() {
         />
         <PasswordField label="Password" name="password" placeholder="Create a password (10+ characters)" autoComplete="new-password" minLength={10} required invalid={!!passwordError} />
         {passwordError && <p className={s.fieldError} role="alert">{passwordError}</p>}
-        {error && <p className={s.error} role="alert">{error}{error.includes("Sign in") && <> <Link href="/sign-in" style={{ color: "#efe2ec" }}>Go to sign in</Link></>}</p>}
+        {error && <p className={s.error} role="alert">{error}{error.includes("Sign in") && <> <Link href="/sign-in" style={{ color: "#D2F18A" }}>Go to sign in</Link></>}</p>}
         <button type="submit" className={s.primary} disabled={busy}>{busy ? "Creating your account…" : "Create an account"}</button>
       </form>
       <SocialButtons verb="up" onUnavailable={setNotice} />

@@ -96,6 +96,13 @@ function Messages({ projectId, projectName }: { projectId: string; projectName: 
     });
   }, [items, filter, q]);
   const newCount = items?.filter((e) => e.status === "new").length ?? 0;
+  // On a wide screen the thread pane would sit empty, so open the newest message once the list has loaded.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (autoOpened.current || !items || items.length === 0 || selectedId) return;
+    autoOpened.current = true;
+    if (window.matchMedia("(min-width: 900px)").matches) setSelectedId(items[0]!.id);
+  }, [items, selectedId]);
   const selected = items?.find((e) => e.id === selectedId) ?? null;
 
   async function open(e: Enquiry) {

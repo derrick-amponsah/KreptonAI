@@ -3,6 +3,9 @@ import { esc } from "./escape";
 
 export interface SiteContext {
   whatsappUrl?: string;
+  /** The verified number behind the WhatsApp button, shown so visitors know who they will message. */
+  whatsappDisplay?: string;
+  siteName?: string;
   phone?: string;
   hasEnquiryForm: boolean;
   /** Storefront in the web app (/shop/<subdomain>); published pages are static, so the basket and checkout live there. */
@@ -24,7 +27,13 @@ function cta(c: SectionContent["cta"], site: SiteContext): string {
     c.action === "call" ? (site.phone ? `tel:${site.phone}` : undefined) :
     c.action === "enquiry" ? "#enquiry" :
     c.action === "buy" ? site.shopUrl : c.target;
-  return href ? `<a class="btn" href="${esc(href)}">${esc(c.label)}</a>` : "";
+  if (!href) return "";
+  const button = `<a class="btn" href="${esc(href)}">${esc(c.label)}</a>`;
+  if (c.action !== "whatsapp") return button;
+  // KRE-ENQ-02: say who the chat opens with, and offer another way to get in touch.
+  const alt = site.phone ? `call ${esc(site.phone)}` : site.hasEnquiryForm ? "use the enquiry form below" : "";
+  const to = `${site.siteName ? `${esc(site.siteName)} ` : ""}${site.whatsappDisplay ? `(${esc(site.whatsappDisplay)})` : ""}`.trim();
+  return `${button}<p class="notice">Opens a WhatsApp chat${to ? ` with ${to}` : ""}.${alt ? ` Prefer not to use WhatsApp? You can ${alt}.` : ""}</p>`;
 }
 
 /** Renders one section to semantic, phone-first HTML. */

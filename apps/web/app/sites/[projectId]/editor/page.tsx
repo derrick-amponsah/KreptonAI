@@ -8,10 +8,13 @@ import { Modal } from "@/components/Modal";
 import { api, ApiError } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 import { sleep, type Section, type SitePage } from "../../_shared/site";
-import { IconBag, IconButton, IconDesktop, IconImage, IconPhone, IconPlus, IconRedo, IconTablet, IconText, IconUndo } from "./Icons";
+import { DEFAULT_THEME, normaliseTheme, type SiteTheme } from "../../_shared/theme";
+import { IconBag, IconButton, IconDesktop, IconImage, IconPhone, IconPlus, IconRedo, IconTablet, IconTemplate, IconText, IconUndo } from "./Icons";
+import { DesignPanel, type ThemeSaveState } from "./DesignPanel";
 import { Inspector } from "./Inspector";
 import { ADDABLE_KINDS, KIND_HINT, kindLabel, type EditorContent, type Notice } from "./kinds";
 import { PagesPanel } from "./PagesPanel";
+import { TemplateGallery } from "./TemplateGallery";
 import { Preview } from "./Preview";
 import styles from "./editor.module.css";
 
@@ -67,6 +70,11 @@ function Editor({ projectId }: { projectId: string }) {
   const [confirmDelete, setConfirmDelete] = useState<Section>();
   const [structBusy, setStructBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [theme, setTheme] = useState<SiteTheme>(DEFAULT_THEME);
+  const [themeState, setThemeState] = useState<ThemeSaveState>("idle");
+  const [panelMode, setPanelMode] = useState<"section" | "design">("section");
+  const themeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
   const dirty = useRef(new Set<string>());
@@ -377,6 +385,27 @@ function Editor({ projectId }: { projectId: string }) {
     remove: (id: string) => setConfirmDelete(findSection(id)),
   };
 
+  useEffect(() => {
+    let live = true;
+    api<unknown>(`/projects/${projectId}/theme`).then((t) => { if (live) setTheme(normaliseTheme(t)); }).catch(() => {});
+    return () => { live = false; };
+  }, [projectId]);
+
+  /** The preview updates at once; the design is saved a moment after the last change. */
+  function changeTheme(next: SiteTheme) {
+    setTheme(next);
+    setThemeState("saving");
+    clearTimeout(themeTimer.current);
+    themeTimer.current = setTimeout(async () => {
+      try {
+        await api(`/projects/${projectId}/theme`, { method: "PUT", body: JSON.stringify(next) });
+        setThemeState("saved");
+        void loadChanges();
+        void refresh();
+      } catch { setThemeState("error"); }
+    }, 700);
+  }
+
   const afterServer = useCallback(async () => { await load(); void loadChanges(); void refresh(); }, [load, loadChanges, refresh]);
 
   return (
@@ -453,7 +482,7 @@ function Editor({ projectId }: { projectId: string }) {
               ))}
             </div>
           ) : pages.length === 0 ? (
-            <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} title="Your site has no pages yet" onReady={async () => {
+            <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} title="Your site has no pages yet" extra={<Button variant="secondary" onClick={() => setGalleryOpen(true)}>Start from a template</Button>} onReady={async () => {
               const p = await load();
               void refresh();
               if (p?.length) { setPageId(p[0]!.id); setSelectedId(p[0]!.sections[0]?.id); }
@@ -462,7 +491,7 @@ function Editor({ projectId }: { projectId: string }) {
             <div className={styles.frame} style={{ "--frame-w": width } as CSSProperties}>
               <GenerateDraft projectId={projectId} hasBrief={!!project?.brief} title="This page is empty" inline
                 onReady={async () => { await load(); void refresh(); }}
-                extra={<Button variant="secondary" onClick={() => void addSection("text")} disabled={structBusy}>Add section</Button>} />
+                extra={<><Button variant="secondary" onClick={() => setGalleryOpen(true)}>Start from a template</Button><Button variant="secondary" onClick={() => void addSection("text")} disabled={structBusy}>Add section</Button></>} />
             </div>
           ) : page && (
             <Preview
@@ -472,7 +501,9 @@ function Editor({ projectId }: { projectId: string }) {
               page={page}
               selectedId={selected?.id}
               width={width}
-              onSelect={setSelectedId}
+              device={device}
+              theme={theme}
+              onSelect={(id) => { setSelectedId(id); setPanelMode("section"); }}
               onSelectPage={(id) => { setPageId(id); setSelectedId(pages.find((p) => p.id === id)?.sections[0]?.id); }}
               actions={actions}
             />
@@ -480,14 +511,22 @@ function Editor({ projectId }: { projectId: string }) {
         </main>
 
         <aside id="panel-edit" className={styles.panel} data-side="right" data-show={tab === "edit" || undefined} aria-label="Section settings">
-          <Inspector
-            projectId={projectId}
-            section={selected}
-            onChange={(next) => selected && edit(selected.id, next)}
-            beforeServer={flush}
-            afterServer={afterServer}
-            onNotice={setNotice}
-          />
+          <div className={styles.modeSwitch} role="group" aria-label="What to edit">
+            <button type="button" aria-pressed={panelMode === "section"} onClick={() => setPanelMode("section")}>Section</button>
+            <button type="button" id="design-tab" aria-pressed={panelMode === "design"} onClick={() => setPanelMode("design")}>Design</button>
+          </div>
+          {panelMode === "design" ? (
+            <DesignPanel theme={theme} state={themeState} onChange={changeTheme} />
+          ) : (
+            <Inspector
+              projectId={projectId}
+              section={selected}
+              onChange={(next) => selected && edit(selected.id, next)}
+              beforeServer={flush}
+              afterServer={afterServer}
+              onNotice={setNotice}
+            />
+          )}
         </aside>
       </div>
 
@@ -513,10 +552,28 @@ function Editor({ projectId }: { projectId: string }) {
         <button type="button" className={styles.dockBtn} disabled={!page} onClick={dockImage}><IconImage /> Image</button>
         {isStore && <button type="button" className={styles.dockBtn} disabled={!page || structBusy} onClick={() => void addSection("products")}><IconBag /> Products</button>}
         <button type="button" className={styles.dockBtn} disabled={!page} onClick={dockButton}><IconButton /> Button</button>
+        <button type="button" className={styles.dockBtn} disabled={!pages} onClick={() => setGalleryOpen(true)}><IconTemplate /> Templates</button>
         <span className={styles.dockSep} aria-hidden />
         <button type="button" className={styles.dockBtn} onClick={undo} disabled={undoStack.current.length === 0} aria-label="Undo" title="Undo (Ctrl+Z)"><IconUndo /> <span className={styles.dockText}>Undo</span></button>
         <button type="button" className={styles.dockBtn} onClick={redo} disabled={redoStack.current.length === 0} aria-label="Redo" title="Redo (Shift+Ctrl+Z)"><IconRedo /> <span className={styles.dockText}>Redo</span></button>
       </div>
+
+      {galleryOpen && (
+        <TemplateGallery
+          projectId={projectId}
+          isStore={isStore}
+          hasContent={!!pages?.some((x) => x.sections.length > 0)}
+          onClose={() => setGalleryOpen(false)}
+          onApplied={async (name) => {
+            const p = await load();
+            void refresh();
+            const t = await api<SiteTheme>(`/projects/${projectId}/theme`).catch(() => undefined);
+            if (t) setTheme(normaliseTheme(t));
+            if (p?.length) { setPageId(p[0]!.id); setSelectedId(p[0]!.sections[0]?.id); }
+            setNotice({ tone: "success", text: `Started from the ${name} template. Edit anything here, or use “Rework with AI” on a section.` } as Notice);
+          }}
+        />
+      )}
 
       {confirmDelete && (
         <Modal label="Delete section" width={440}>

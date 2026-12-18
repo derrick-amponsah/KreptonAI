@@ -31,10 +31,12 @@ export class AuthService {
     const exists = await systemDb.user.findUnique({ where: { email: i.email } });
     if (exists) throw new Conflict("An account with that email already exists. Sign in instead.");
     const ipHash = client.ip ? hashSecret(`ip:${client.ip}`) : undefined;
+    // Hash before the transaction opens: it is slow on a busy machine and must not eat into the transaction's time limit.
+    const passwordHash = hashPassword(i.password);
     const { user, workspaceId } = await systemDb.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          email: i.email, firstName: i.firstName, lastName: i.lastName, passwordHash: hashPassword(i.password),
+          email: i.email, firstName: i.firstName, lastName: i.lastName, passwordHash,
           phoneCountryCode: i.phoneNumber ? i.phoneCountryCode : null, phoneNumber: i.phoneNumber ?? null,
           identities: { create: { provider: "password", providerUserId: i.email, emailAtProvider: i.email } },
           termsAcceptances: { create: [{ document: "terms", version: LEGAL_VERSIONS.terms, ipHash }, { document: "privacy", version: LEGAL_VERSIONS.privacy, ipHash }] },
@@ -44,7 +46,7 @@ export class AuthService {
       const ws = await tx.workspace.create({ data: { name: i.businessName ?? `${i.firstName}’s business`, ownerUserId: user.id } });
       await tx.workspaceMember.create({ data: { workspaceId: ws.id, userId: user.id, role: "owner" } });
       return { user, workspaceId: ws.id };
-    });
+    }, { maxWait: 15_000, timeout: 30_000 });
     await this.sendVerification(user.id, user.email).catch(() => undefined); // never block sign-up on email
     const session = await createSession(user.id, { rememberMe: true, ...client });
     return { session, userId: user.id, workspaceId };

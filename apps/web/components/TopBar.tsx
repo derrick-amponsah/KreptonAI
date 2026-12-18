@@ -81,7 +81,7 @@ export function TopBar() {
   return (
     <header className="topbar" style={{ height: 56, flex: "none", display: "flex", alignItems: "center", gap: 16, padding: "0 16px 0 0", background: "var(--bg-surface)", borderBottom: "1px solid var(--border)", position: "sticky", top: 0, zIndex: 20 }}>
       <Link href="/" className="brand-cell" aria-label="Krepton AI home">
-        <span className="brand-mark">K</span>
+        <span className="brand-mark"><img src="/krepton-mark.svg" alt="" width={20} height={20} /></span>
         <strong className="brand-name">Krepton AI</strong>
       </Link>
       <div className="spacer" />
@@ -98,8 +98,8 @@ export function TopBar() {
               if (e.key === "Enter" && hits[cursor]) go(hits[cursor]!);
               if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
             }}
-            style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: "transparent", font: "400 14px/20px Inter, sans-serif", color: "var(--text)" }} />
-          <span className="muted" style={{ font: "500 12px/16px Inter, sans-serif" }}>Ctrl K</span>
+            style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: "transparent", font: "400 14px/20px var(--font-sans)", color: "var(--text)" }} />
+          <span className="muted" style={{ font: "500 12px/16px var(--font-sans)" }}>Ctrl K</span>
         </label>
         {open && (
           <ul id="search-results" role="listbox" className="card" style={{ position: "absolute", top: 42, left: 0, right: 0, margin: 0, padding: 6, listStyle: "none", boxShadow: "var(--shadow-overlay)" }}>
@@ -123,15 +123,15 @@ export function TopBar() {
         </Link>
         <div style={{ position: "relative" }}>
           <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} onBlur={() => setTimeout(() => setMenu(false), 150)}
-            style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 10px 4px 6px", borderRadius: "var(--radius-md)", border: "1px solid var(--border)", background: "var(--bg-canvas)", font: "500 14px/20px Inter, sans-serif", color: "var(--text)", cursor: "pointer" }}>
-            <span style={{ width: 24, height: 24, borderRadius: 12, background: "var(--brand-subtle)", color: "var(--text-link)", display: "grid", placeItems: "center", font: "500 12px/16px Inter, sans-serif" }}>{initials(user?.name)}</span>
+            style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 10px 4px 6px", borderRadius: "var(--radius-md)", border: "1px solid var(--border)", background: "var(--bg-canvas)", font: "500 14px/20px var(--font-sans)", color: "var(--text)", cursor: "pointer" }}>
+            <span style={{ width: 24, height: 24, borderRadius: 12, background: "var(--brand-subtle)", color: "var(--text-link)", display: "grid", placeItems: "center", font: "500 12px/16px var(--font-sans)" }}>{initials(user?.name)}</span>
             {workspace?.name ?? "Workspace"}
           </button>
           {menu && (
             <div role="menu" className="card" style={{ position: "absolute", right: 0, top: 40, width: 240, padding: 6, boxShadow: "var(--shadow-overlay)", display: "grid" }}>
               <div style={{ padding: "8px 10px" }}><strong style={{ fontWeight: 500 }}>{user?.name}</strong><div className="muted" style={{ fontSize: 12 }}>{user?.email}</div></div>
               <div style={{ padding: "6px 10px 8px", display: "grid", gap: 6, borderBottom: "1px solid var(--border)", marginBottom: 4 }}>
-                <span className="muted" style={{ font: "500 12px/16px Inter, sans-serif" }}>Theme</span>
+                <span className="muted" style={{ font: "500 12px/16px var(--font-sans)" }}>Theme</span>
                 <ThemePicker compact />
               </div>
               <Link role="menuitem" href="/settings" className="menu-item">Settings</Link>

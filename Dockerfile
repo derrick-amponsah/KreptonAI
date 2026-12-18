@@ -3,9 +3,9 @@
 #   api    : NestJS API on :4000 (compiled with tsc so decorator metadata exists for dependency injection)
 #   worker : BullMQ workers and loops
 #   web    : Next.js workspace and shopper screens on :3000
-# Build with Podman or Docker, e.g. `podman build --target api -t krepton-api .`
+# Build with Docker, e.g. `docker build --target api -t krepton-api .`
 
-FROM docker.io/library/node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim AS base
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/*

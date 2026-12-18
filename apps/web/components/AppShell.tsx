@@ -43,7 +43,7 @@ export function AppShell({ active, children, width = 1000 }: { active?: NavLabel
 }
 
 function Frame({ active, width, children }: { active?: NavLabel; width: number; children: ReactNode }) {
-  const { setup, unreadEnquiries, toShip, loading, user, project } = useWorkspace();
+  const { setup, unreadEnquiries, toShip, loading, user, project, failed, refresh } = useWorkspace();
   const done = setup.filter((s) => s.done).length;
   const [resent, setResent] = useState<string>();
   const [collapsed, toggleSidebar] = useCollapsed();
@@ -58,6 +58,12 @@ function Frame({ active, width, children }: { active?: NavLabel; width: number; 
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <a href="#main" className="skip-link">Skip to content</a>
       <TopBar />
+      {failed && (
+        <div role="alert" style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "8px 16px", background: "var(--critical-bg)", color: "var(--critical-text)", fontWeight: 500, borderBottom: "1px solid var(--border)" }}>
+          We couldn’t load your account details.
+          <button type="button" className="menu-item" style={{ width: "auto", padding: "2px 8px", color: "var(--critical-text)", textDecoration: "underline" }} onClick={() => void refresh()}>Try again</button>
+        </div>
+      )}
       {!online && (
         <div role="status" style={{ padding: "8px 16px", textAlign: "center", background: "var(--warning-bg)", color: "var(--warning-text)", fontWeight: 500, borderBottom: "1px solid var(--border)" }}>
           You’re offline. Changes you make won’t be saved until your connection is back.

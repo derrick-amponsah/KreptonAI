@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 
 export type ProjectSummary = {
@@ -29,6 +29,8 @@ type Workspace = {
   currency: string;
   setup: SetupStepState[];
   loading: boolean;
+  /** True when the account details could not be loaded even after retrying. */
+  failed: boolean;
   selectProject: (id: string) => void;
   refresh: () => Promise<void>;
 };
@@ -55,9 +57,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [state, setState] = useState<Omit<Workspace, "selectProject" | "refresh" | "setup">>({
-    user: null, workspace: null, projects: [], project: null, pageCount: 0, unreadEnquiries: 0, toShip: 0, currency: "GHS", loading: true,
+    user: null, workspace: null, projects: [], project: null, pageCount: 0, unreadEnquiries: 0, toShip: 0, currency: "GHS", loading: true, failed: false,
   });
 
+  const retries = useRef(0);
   const load = useCallback(async () => {
     try {
       const me = await api<{ user: Workspace["user"]; workspaces: { id: string; name: string; role: string }[] }>("/auth/me");
@@ -89,13 +92,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         toShip = Array.isArray(orders) ? orders.filter((o) => o.paymentState === "paid" && (o.fulfilmentState === "new" || o.fulfilmentState === "in_progress")).length : 0;
         currency = store?.currency ?? "GHS";
       }
-      setState({ user: me.user, workspace, projects, project, pageCount, unreadEnquiries, toShip, currency, loading: false });
+      setState({ user: me.user, workspace, projects, project, pageCount, unreadEnquiries, toShip, currency, loading: false, failed: false });
+      retries.current = 0;
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 404)) {
         router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
         return;
       }
-      setState((s) => ({ ...s, loading: false }));
+      // A server hiccup should not leave the screen empty: retry a couple of times, then say so.
+      if (retries.current < 2) { retries.current += 1; setTimeout(() => void load(), 900 * retries.current); return; }
+      setState((s) => ({ ...s, loading: false, failed: true }));
     }
   }, [pathname, router]);
 

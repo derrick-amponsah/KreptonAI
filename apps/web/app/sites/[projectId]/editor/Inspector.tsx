@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { CLAIM_LABEL, sleep, type Claim, type Section, type Suggestion } from "../../_shared/site";
 import { IconPlus, IconTrash } from "./Icons";
 import {
-  ALLOWED_IMAGES, BACKGROUNDS, CTA_ACTIONS, ITEM_KINDS, ITEM_LABELS, LAYOUTS, MAX_IMAGE_BYTES, kindLabel,
+  ALLOWED_IMAGES, BACKGROUNDS, CTA_ACTIONS, DEVICE_IDS, ITEM_KINDS, ITEM_LABELS, LAYOUTS, MAX_IMAGE_BYTES, kindLabel, slugify, visibleOn,
   type EditorContent, type Notice,
 } from "./kinds";
 import { useAssetUrl } from "./useAssetUrl";
@@ -48,7 +48,32 @@ function InspectorFor({ projectId, section, onChange, beforeServer, afterServer,
 
   return (
     <div className={styles.panelBody}>
-      <h2 className={styles.panelTitle}>{kindLabel(kind)}</h2>
+      <h2 className={styles.panelTitle}>{c.name?.trim() || kindLabel(kind)}</h2>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Section settings</legend>
+        <label className={styles.field}>
+          <span>Section name</span>
+          <input id="insp-name" className={styles.input} value={c.name ?? ""} maxLength={60} placeholder={kindLabel(kind)} onChange={(e) => set({ name: e.target.value })} />
+          <span className={styles.hint}>{slugify(c.name ?? "") ? `Visitors can jump straight here with a link ending in #${slugify(c.name ?? "")}.` : "Give it a name to rename it in your sections list and get a link that jumps to it."}</span>
+        </label>
+        <div role="group" aria-label="Show on" className={styles.field}>
+          <span>Show on</span>
+          <div className={styles.segmented}>
+            {DEVICE_IDS.map((d) => {
+              const on = visibleOn(c, d);
+              const onlyOne = on && DEVICE_IDS.filter((x) => visibleOn(c, x)).length === 1;
+              return (
+                <label key={d} title={onlyOne ? "A section has to show on at least one screen" : undefined}>
+                  <input type="checkbox" checked={on} disabled={onlyOne} onChange={(e) => set({ show: { ...c.show, [d]: e.target.checked } })} />
+                  <span>{d === "desktop" ? "Desktop" : d === "tablet" ? "Tablet" : "Phone"}</span>
+                </label>
+              );
+            })}
+          </div>
+          <span className={styles.hint}>Untick a screen to hide this section there. Use the Desktop, Tablet and Phone buttons above the preview to check each one.</span>
+        </div>
+      </fieldset>
 
       <label className={styles.field}>
         <span>{isHero ? "Headline" : "Heading"}</span>
@@ -76,7 +101,7 @@ function InspectorFor({ projectId, section, onChange, beforeServer, afterServer,
         </fieldset>
       )}
 
-      {isHero && (
+      {kind && (
         <>
           <fieldset className={styles.fieldset}>
             <legend>Layout</legend>

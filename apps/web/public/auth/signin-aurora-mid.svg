@@ -11,11 +11,11 @@
 <feGaussianBlur stdDeviation="11" result="effect1_foregroundBlur_0_41"/>
 </filter>
 <linearGradient id="paint0_linear_0_41" x1="22" y1="-3.90139e-06" x2="1462" y2="-3.90139e-06" gradientUnits="userSpaceOnUse">
-<stop stop-color="#22D3EE"/>
-<stop offset="0.3" stop-color="#4338CA"/>
-<stop offset="0.55" stop-color="#8B5CF6"/>
-<stop offset="0.78" stop-color="#EC4899"/>
-<stop offset="1" stop-color="#F59E0B"/>
+<stop stop-color="#D2F18A"/>
+<stop offset="0.3" stop-color="#0F5A33"/>
+<stop offset="0.55" stop-color="#3FA66B"/>
+<stop offset="0.78" stop-color="#B5DB5E"/>
+<stop offset="1" stop-color="#F1F9DA"/>
 </linearGradient>
 <clipPath id="clip0_0_41">
 <rect width="1440" height="900" fill="white" transform="translate(22)"/>

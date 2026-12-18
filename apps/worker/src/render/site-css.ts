@@ -6,7 +6,7 @@ section{padding:32px 0;border-bottom:1px solid #EEF0F6}h1{font-size:clamp(28px,6
 h2{font-size:22px;margin:0 0 10px}ul{padding-left:18px}em{color:#526078;font-style:normal}
 .btn{display:inline-block;background:#4338CA;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;border:0;font:inherit;min-height:44px}
 form{display:grid;gap:12px;max-width:520px}label{display:grid;gap:4px;font-weight:600}input,textarea{font:inherit;padding:10px;border:1px solid #CAD1E1;border-radius:8px}
-.hp{position:absolute;left:-9999px}.notice{font-size:13px;color:#526078}footer{padding:24px 20px;color:#526078;font-size:14px}
+.blk{display:contents}@media(max-width:640px){.hide-p{display:none!important}}@media(min-width:641px) and (max-width:1024px){.hide-t{display:none!important}}@media(min-width:1025px){.hide-d{display:none!important}}.hp{position:absolute;left:-9999px}.notice{font-size:13px;color:#526078}footer{padding:24px 20px;color:#526078;font-size:14px}
 .s-img{display:block;max-width:100%;height:auto;border-radius:12px}
 section.bg-cream,section.bg-sand,section.bg-plum,section.l-photo{padding:32px 24px;margin:16px 0;border-radius:12px;border-bottom:0}
 .bg-cream{background:#FBF6EC}.bg-sand{background:#EFE4D0}

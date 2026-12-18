@@ -3,7 +3,7 @@
 set -e
 cd /app/packages/db
 
-# podman-compose does not honour depends_on conditions, so wait for PostgreSQL here.
+# Wait for PostgreSQL to accept connections before touching the schema.
 echo "Waiting for PostgreSQL..."
 i=0
 until node -e "const{Client}=require('pg');const c=new Client({connectionString:process.env.DATABASE_ADMIN_URL});c.connect().then(()=>c.end()).catch(()=>process.exit(1))"; do

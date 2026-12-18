@@ -10,7 +10,7 @@
 
 .stepper { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stepItem { display: flex; align-items: center; gap: 8px; }
-.stepBtn { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px; border-radius: var(--radius-md); font: 500 14px/20px Inter, system-ui, sans-serif; color: var(--text-secondary); cursor: pointer; }
+.stepBtn { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px; border-radius: var(--radius-md); font: 500 14px/20px var(--font-sans); color: var(--text-secondary); cursor: pointer; }
 .stepBtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .stepBtn:disabled { cursor: default; }
 .stepBtn.reached { color: var(--text); }
@@ -27,7 +27,7 @@
 .group { border: 0; padding: 0; margin: 0; min-width: 0; }
 .legend { font-weight: 500; padding: 0; margin-bottom: 20px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-surface); font: 500 14px/20px Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-surface); font: 500 14px/20px var(--font-sans); color: var(--text); cursor: pointer; }
 .chip:hover { border-color: var(--border-strong); }
 .chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .chip[aria-pressed="true"] { background: var(--brand-subtle); border-color: var(--brand); color: var(--text-link); }

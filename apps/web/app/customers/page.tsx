@@ -121,7 +121,7 @@ function Customers({ projectId, shopName }: { projectId: string; shopName: strin
           <p className="muted" style={{ margin: 0 }}>Customer details are only visible to people with access to this site.</p>
         </div>
         <div className={ui.headerActions}>
-          <MessageButton person={selected} shopName={shopName} label="Send a message" variant="primary" />
+          <MessageButton person={selected} people={people ?? []} projectId={projectId} shopName={shopName} label="Send a message" variant="primary" />
         </div>
       </div>
 
@@ -192,15 +192,96 @@ function Customers({ projectId, shopName }: { projectId: string; shopName: strin
   );
 }
 
-function MessageButton({ person, shopName, label, variant }: { person: Person | null; shopName: string; label: string; variant: "primary" | "secondary" }) {
-  const wa = person ? whatsappNumber(person.phone) : null;
-  const text = person ? `Hi ${firstName(person.name)}, it's ${shopName}. ` : "";
-  const href = !person ? null : wa ? whatsappLink(wa, text) : person.email ? mailtoLink(person.email, `A message from ${shopName}`, text) : null;
-  if (!href) return <Button variant={variant} disabled title={person ? "We have no phone or email for this customer" : "Pick a customer first"}>{label}</Button>;
+function MessageButton({ person, people, projectId, shopName, label, variant }: { person: Person | null; people: Person[]; projectId: string; shopName: string; label: string; variant: "primary" | "secondary" }) {
+  const [open, setOpen] = useState(false);
+  const reachable = people.filter((p) => p.email || whatsappNumber(p.phone));
+  const none = !person && reachable.length === 0;
   return (
-    <a className={`${s.linkBtn} ${variant === "primary" ? s.primary : s.secondary}`} href={href} {...(wa ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-      {label}{wa && <span className={ui.srOnly}> (opens WhatsApp in a new tab)</span>}
-    </a>
+    <>
+      <Button variant={variant} onClick={() => setOpen(true)} disabled={none} title={none ? "No customers with an email or phone number yet" : undefined}>{label}</Button>
+      {open && <MessageDialog start={person} people={reachable} projectId={projectId} shopName={shopName} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function MessageDialog({ start, people, projectId, shopName, onClose }: { start: Person | null; people: Person[]; projectId: string; shopName: string; onClose: () => void }) {
+  const [key, setKey] = useState(start && (start.email || whatsappNumber(start.phone)) ? start.key : "");
+  const person = people.find((p) => p.key === key) ?? (start && start.key === key ? start : null);
+  const wa = person ? whatsappNumber(person.phone) : null;
+  const [channel, setChannel] = useState<"email" | "whatsapp">(wa ? "whatsapp" : "email");
+  const [text, setText] = useState(start ? `Hi ${firstName(start.name)}, it's ${shopName}. ` : "");
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+
+  function pick(k: string) {
+    const p = people.find((x) => x.key === k) ?? null;
+    setKey(k); setErr("");
+    if (p) {
+      setChannel(whatsappNumber(p.phone) ? "whatsapp" : "email");
+      setText((t) => (t.trim() === "" || /^Hi .*, it's .*\. $/.test(t) ? `Hi ${firstName(p.name)}, it's ${shopName}. ` : t));
+    }
+  }
+  const canEmail = !!person?.email;
+  const canWa = !!wa;
+
+  async function send() {
+    if (!person) { setErr("Choose who to message."); return; }
+    const body = text.trim();
+    if (!body) { setErr("Write a message first."); return; }
+    if (channel === "email" && !canEmail) { setErr("We have no email address for this customer. Use WhatsApp instead."); return; }
+    if (channel === "whatsapp" && !canWa) { setErr("We have no phone number for this customer. Use email instead."); return; }
+    setErr(""); setSending(true);
+    // Open the tab now, inside the click, so the browser doesn't block it after the request.
+    const tab = channel === "whatsapp" ? window.open("", "_blank") : null;
+    try {
+      let url: string | undefined;
+      if (person.recordId) {
+        // CONTRACT: customers.message
+        const r = await api<{ whatsappUrl?: string }>(`/projects/${projectId}/customers/${person.recordId}/messages`, { method: "POST", body: JSON.stringify({ body, channel }) });
+        url = r.whatsappUrl;
+      } else if (person.enquiries[0]) {
+        const r = await api<{ whatsappUrl?: string }>(`/projects/${projectId}/enquiries/${person.enquiries[0].id}/messages`, { method: "POST", body: JSON.stringify({ body, channel }) });
+        url = r.whatsappUrl;
+      } else {
+        throw new Error("This customer isn't saved yet, so we can't message them from here.");
+      }
+      if (channel === "whatsapp") {
+        const target = url ?? whatsappLink(wa!, body);
+        if (tab) tab.location.href = target; else window.open(target, "_blank", "noopener,noreferrer");
+        setDone("WhatsApp is open with your message ready. Press send there to finish.");
+      } else {
+        setDone(`Sent to ${person.email}. Replies will go to your business email.`);
+      }
+    } catch (e) {
+      tab?.close();
+      setErr(errMsg(e, "We couldn't send that. Check your connection and try again."));
+    } finally { setSending(false); }
+  }
+
+  return (
+    <Dialog title={done ? "Message sent" : "Send a message"} width={520} onClose={onClose}
+      footer={done
+        ? <Button onClick={onClose}>Done</Button>
+        : <><Button variant="secondary" onClick={onClose} disabled={sending}>Cancel</Button><Button onClick={() => void send()} disabled={sending || !person || !text.trim()}>{sending ? "Sending…" : channel === "whatsapp" ? "Open WhatsApp" : "Send email"}</Button></>}>
+      {done ? <div className={ui.successNote} role="status">{done}</div> : (
+        <div className="stack" style={{ display: "grid", gap: 12 }}>
+          <label className={s.fieldLabel} style={{ display: "grid", gap: 4 }}>
+            To
+            <select className={ui.searchInput} style={{ width: "100%", height: 40 }} value={key} onChange={(e) => pick(e.target.value)} aria-label="Customer">
+              <option value="" disabled>Choose a customer</option>
+              {people.map((p) => <option key={p.key} value={p.key}>{p.name}{p.email ? ` · ${p.email}` : p.phone ? ` · ${p.phone}` : ""}</option>)}
+            </select>
+          </label>
+          <div role="radiogroup" aria-label="Send by" style={{ display: "flex", gap: 8 }}>
+            <button type="button" role="radio" aria-checked={channel === "email"} className={s.chip} onClick={() => setChannel("email")} disabled={!!person && !canEmail}>Email</button>
+            <button type="button" role="radio" aria-checked={channel === "whatsapp"} className={s.chip} onClick={() => setChannel("whatsapp")} disabled={!!person && !canWa}>WhatsApp</button>
+          </div>
+          <textarea className={ui.textarea} rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Your message" maxLength={4000} autoFocus />
+          {err && <div role="alert" className={ui.errorNote}>{err}</div>}
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -261,7 +342,7 @@ function Detail({ person: p, projectId, shopName, discounts, onClose, onDiscount
       </dl>
 
       <div className={s.actions}>
-        <MessageButton person={p} shopName={shopName} label="Message" variant="primary" />
+        <MessageButton person={p} people={[p]} projectId={projectId} shopName={shopName} label="Message" variant="primary" />
         <Button variant="secondary" onClick={onDiscount} disabled={discounts === "no"}>Send a discount</Button>
       </div>
       {discounts === "no" && <p className="muted" style={{ margin: 0, fontSize: 12 }}>Discounts aren&apos;t available yet. They&apos;ll turn on here as soon as they&apos;re ready.</p>}

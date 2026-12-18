@@ -3,7 +3,7 @@
 .list { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
 .listHead { padding: 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--border); }
 .chips, .channels { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip { border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); border-radius: 999px; padding: 4px 12px; font: 500 13px/20px Inter, sans-serif; cursor: pointer; }
+.chip { border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); border-radius: 999px; padding: 4px 12px; font: 500 13px/20px var(--font-sans); cursor: pointer; }
 .chip:hover { color: var(--text); }
 .chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--brand-subtle); color: var(--text); border-color: var(--brand-border); }
 .chip:focus-visible, .item:focus-visible, .quoteToggle:focus-visible, .stepper button:focus-visible, .profile:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -72,7 +72,7 @@
   .back { display: inline-block; flex-basis: 100%; text-align: left; }
   .messages { max-height: none; }
   .quote { padding: 0; }
-  .quoteToggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 14px 16px; border: 0; background: transparent; color: var(--text); font: 600 15px/20px Inter, sans-serif; cursor: pointer; }
+  .quoteToggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 14px 16px; border: 0; background: transparent; color: var(--text); font: 600 15px/20px var(--font-sans); cursor: pointer; }
   .quoteTitle { display: none; }
   .quoteBody { display: none; padding: 0 16px 16px; }
   .quoteBody.quoteOpen { display: grid; }

@@ -22,3 +22,4 @@ export const IconRedo = () => <Svg><path d="M15 14l5-5-5-5" /><path d="M20 9H10a
 export const IconDesktop = () => <Svg><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Svg>;
 export const IconTablet = () => <Svg><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M11 18h2" /></Svg>;
 export const IconPhone = () => <Svg><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /></Svg>;
+export const IconTemplate = () => <Svg><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 21V9" /></Svg>;

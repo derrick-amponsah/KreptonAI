@@ -405,7 +405,7 @@ function SourcesCard({ sources }: { sources: Source[] | null }) {
           {rows.map((r) => (
             <li key={r.source}>
               <span className={s.swatch} style={{ background: r.meta.color }} aria-hidden />
-              <span>{r.meta.label}<span className={s.legendOrders}> · {r.orders} {r.orders === 1 ? "order" : "orders"}</span></span>
+              <span>{r.meta.label}{r.orders > 0 && <span className={s.legendOrders}> · {r.orders} {r.orders === 1 ? "order" : "orders"}</span>}</span>
               <span className={s.legendPct}>{Math.round((r.share / total) * 100)}%</span>
             </li>
           ))}

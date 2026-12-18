@@ -18,13 +18,24 @@ function beacon(): string {
   return `<script>try{var k=localStorage.getItem("krepton.vk");if(!k){k=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("krepton.vk",k)}navigator.sendBeacon(${u},new Blob([JSON.stringify({site:location.hostname,kind:"page_view",visitorKey:k,path:location.pathname,referrer:document.referrer})],{type:"text/plain"}))}catch(e){}</script>`;
 }
 
+type EditorExtras = { name?: string; show?: Partial<Record<"desktop" | "tablet" | "phone", boolean>> };
+
+/** Adds the editor's section name (as a jump link target) and which screens show the section. */
+function wrapSection(c: EditorExtras, html: string): string {
+  const hide = [c.show?.desktop === false ? "hide-d" : "", c.show?.tablet === false ? "hide-t" : "", c.show?.phone === false ? "hide-p" : ""].filter(Boolean);
+  const id = (c.name ?? "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  if (!hide.length && !id) return html;
+  return `<div class="blk${hide.length ? ` ${hide.join(" ")}` : ""}"${id ? ` id="${id}"` : ""}>${html}</div>`;
+}
+
 /** Builds one complete static HTML page of a release. */
-export function renderPage(siteName: string, page: PageIn, nav: { slug: string; title: string }[], site: SiteContext & { enquiryNotice?: string }): string {
+export function renderPage(siteName: string, page: PageIn, nav: { slug: string; title: string }[], site: SiteContext & { enquiryNotice?: string; themeCss?: string }): string {
   const links = nav.map((n) => `<a href="/${n.slug === "home" ? "" : n.slug}">${esc(n.title)}</a>`).join("");
-  const body = page.sections.map((s) => renderSection(s.kind, s.contentJson as SectionContent, site)).join("\n");
-  const form = site.hasEnquiryForm && page.slug === "home" ? enquiryForm(site.enquiryNotice ?? "") : "";
+  const ctx = { ...site, siteName };
+  const body = page.sections.map((s) => wrapSection(s.contentJson as SectionContent & EditorExtras, renderSection(s.kind, s.contentJson as SectionContent, ctx))).join("\n");
+  const form = site.hasEnquiryForm && page.slug === "home" ? enquiryForm(site.enquiryNotice ?? "", siteName) : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(page.title)} · ${esc(siteName)}</title><style>${SITE_CSS}</style></head>
+<title>${esc(page.title)} · ${esc(siteName)}</title><style>${SITE_CSS}${site.themeCss ?? ""}</style></head>
 <body><header><strong>${esc(siteName)}</strong><nav>${links}</nav></header><main>${body}${form}</main>
 <footer>${esc(siteName)}</footer>${beacon()}</body></html>`;
 }

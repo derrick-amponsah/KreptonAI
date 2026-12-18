@@ -37,7 +37,7 @@ export default function ResetPasswordPage() {
         <h1 className={s.title}>Choose a new password</h1>
         <p className={s.subtitle}>Use at least 10 characters. You’ll be signed out on your other devices.</p>
       </div>
-      {token === "" && <p className={s.error} role="alert">This link is missing its code. Open the link from your email again, or <Link href="/forgot-password" style={{ color: "#efe2ec" }}>ask for a new one</Link>.</p>}
+      {token === "" && <p className={s.error} role="alert">This link is missing its code. Open the link from your email again, or <Link href="/forgot-password" style={{ color: "#D2F18A" }}>ask for a new one</Link>.</p>}
       {done ? (
         <>
           <p className={s.notice} role="status">Your password has been changed.</p>
@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
         <form onSubmit={submit} style={{ display: "contents" }}>
           <PasswordField label="New password" name="password" placeholder="New password (10+ characters)" autoComplete="new-password" minLength={10} required />
           <PasswordField label="Confirm new password" name="confirm" placeholder="Type it again" autoComplete="new-password" minLength={10} required />
-          {error && <p className={s.error} role="alert">{error}{error.includes("expired") && <> <Link href="/forgot-password" style={{ color: "#efe2ec" }}>Send a new link</Link></>}</p>}
+          {error && <p className={s.error} role="alert">{error}{error.includes("expired") && <> <Link href="/forgot-password" style={{ color: "#D2F18A" }}>Send a new link</Link></>}</p>}
           <button type="submit" className={s.primary} disabled={busy}>{busy ? "Saving…" : "Save new password"}</button>
         </form>
       ) : null}

@@ -23,7 +23,7 @@ async function deliver(e: { id: bigint; eventType: string; payloadJson: unknown;
       return;
     case "notify.enquiry":
     case "notify.order_paid":
-      await notifyQueue.add(e.eventType, { ...p, workspaceId: e.workspaceId }, { jobId: `outbox:${e.id}` });
+      await notifyQueue.add(e.eventType, { ...p, workspaceId: e.workspaceId }, { jobId: `outbox-${e.id}` });
       return;
   }
 }
